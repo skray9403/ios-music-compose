@@ -12,6 +12,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -73,6 +74,8 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -382,14 +385,13 @@ private fun NowPlayingWordLyricsPane(state: AppleMusicState) {
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "${track.title} — ${track.album}",
+                        text = track.title,
                         color = Color.White,
-                        fontSize = 15.sp,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .basicMarquee()
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     if (track.explicit) {
                         Spacer(Modifier.width(5.dp))
@@ -531,10 +533,11 @@ private fun NowPlayingWordLyricsPane(state: AppleMusicState) {
                     var sliderHeightPx by remember { mutableFloatStateOf(1f) }
                     Box(
                         modifier = Modifier
-                            .width(44.dp)
-                            .height(148.dp)
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(Color.White.copy(alpha = 0.24f))
+                            .width(38.dp)
+                            .height(118.dp)
+                            .clip(RoundedCornerShape(19.dp))
+                            .background(Color.White.copy(alpha = 0.28f))
+                            .border(0.75.dp, Color.White.copy(alpha = 0.42f), RoundedCornerShape(19.dp))
                             .onSizeChanged { sliderHeightPx = it.height.toFloat().coerceAtLeast(1f) }
                             .pointerInput(Unit) {
                                 detectVerticalDragGestures { change, _ ->
@@ -548,14 +551,12 @@ private fun NowPlayingWordLyricsPane(state: AppleMusicState) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .fillMaxHeight(state.vocalLevel)
-                                .background(Color.White.copy(alpha = 0.92f))
+                                .background(Color.White.copy(alpha = 0.96f))
                         )
-                        Icon(
-                            imageVector = Icons.Rounded.Mic,
-                            contentDescription = "Sing",
-                            tint = Color(0xFF111114),
+                        IosSingMicIcon(
+                            tint = Color(0xFF1A1A1F),
                             modifier = Modifier
-                                .padding(bottom = 12.dp)
+                                .padding(bottom = 10.dp)
                                 .size(20.dp)
                         )
                     }
@@ -781,11 +782,11 @@ private fun FluidPillScrubber(state: AppleMusicState) {
                     .background(Color.White.copy(alpha = 0.14f))
                     .padding(horizontal = 7.dp, vertical = 2.dp)
             ) {
-                Text(
-                    text = if (track.dolbyAtmos) "Dolby Atmos · ${track.quality}" else track.quality,
-                    color = Color.White.copy(alpha = 0.86f),
-                    fontSize = LayoutTokens.TabLabelSize,
-                    fontWeight = FontWeight.SemiBold
+                DolbyLosslessMetaRow(
+                    showDolby = track.dolbyAtmos,
+                    qualityLabel = track.quality,
+                    tint = Color.White.copy(alpha = 0.88f),
+                    fontSize = LayoutTokens.TabLabelSize
                 )
             }
             Text("-${formatTime((track.durationSec - state.progressSec.toInt()).coerceAtLeast(0))}", color = Color.White.copy(alpha = 0.62f), fontSize = LayoutTokens.TimeLabelSize, fontWeight = FontWeight.Medium)
@@ -938,10 +939,10 @@ private fun NowPlayingBottomUtilityBar(
     ) {
         Box(
             modifier = Modifier
-                .size(LayoutTokens.MusicBottomBarHitSize)
+                .size(34.dp)
                 .iosPressScale(0.86f)
-                .clip(RoundedCornerShape(10.dp))
-                .background(if (lyricsOn) Color.White else Color.Transparent)
+                .clip(RoundedCornerShape(9.dp))
+                .background(if (lyricsOn) Color.White.copy(alpha = 0.88f) else Color.Transparent)
                 .clickable {
                     state.npSubView = if (lyricsOn) NowPlayingSubView.ARTWORK else NowPlayingSubView.LYRICS
                 },
@@ -963,10 +964,8 @@ private fun NowPlayingBottomUtilityBar(
                 .clickable { state.toastMessage = "AirPlay · iPhone Speaker" },
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = Icons.Rounded.Airplay,
-                contentDescription = "AirPlay",
-                tint = Color.White.copy(alpha = 0.78f),
+            IosAirPlayAudioIcon(
+                tint = Color.White.copy(alpha = 0.82f),
                 modifier = Modifier.size(21.dp)
             )
         }
@@ -996,10 +995,18 @@ private fun NowPlayingBottomUtilityBar(
 fun ExplicitBadge(tint: Color) {
     Box(
         modifier = Modifier
+            .size(14.dp)
             .clip(RoundedCornerShape(3.dp))
-            .background(tint.copy(alpha = 0.20f))
-            .padding(horizontal = 4.dp, vertical = 1.dp)
+            .background(tint.copy(alpha = 0.22f)),
+        contentAlignment = Alignment.Center
     ) {
-        Text("E", color = tint.copy(alpha = 0.90f), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+        Text(
+            text = "E",
+            color = tint.copy(alpha = 0.92f),
+            fontSize = 9.sp,
+            lineHeight = 9.sp,
+            fontWeight = FontWeight.Bold,
+            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
+        )
     }
 }

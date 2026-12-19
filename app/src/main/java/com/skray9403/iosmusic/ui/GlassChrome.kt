@@ -280,7 +280,8 @@ fun LiquidGlassSurface(
                 ambientColor = Color.Black.copy(alpha = if (isLightGlass) 0.14f else 0.36f),
                 spotColor = Color.Black.copy(alpha = if (isLightGlass) 0.18f else 0.44f)
             )
-            .clip(shape)
+            .clip(shape),
+        propagateMinConstraints = true
     ) {
         Box(
             modifier = Modifier
@@ -306,18 +307,18 @@ fun LiquidGlassSurface(
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            Color.White.copy(alpha = (if (isLightGlass) 0.32f else 0.16f) + 0.08f * specularAlpha),
+                            Color.White.copy(alpha = (if (isLightGlass) 0.34f else 0.16f) + 0.08f * specularAlpha),
                             Color.Transparent,
                             Color.White.copy(alpha = if (isLightGlass) 0.08f else 0.05f)
                         )
                     )
                 )
         )
+        Box(content = content)
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .border(width = 0.9.dp, brush = borderBrush, shape = shape),
-            content = content
+                .border(width = 0.85.dp, brush = borderBrush, shape = shape)
         )
     }
 }
@@ -339,7 +340,8 @@ fun GlassCircleButton(
             .clickable(onClick = onClick),
         shape = CircleShape,
         isLightGlass = isLightGlass,
-        refractStrength = 12f
+        refractStrength = 12f,
+        tintOverride = if (isLightGlass) Color(0xFFFFFFFF).copy(alpha = 0.72f) else null
     ) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Icon(
@@ -411,12 +413,16 @@ fun MorphingAppleBottomChrome(
                         refractStrength = 14f
                     ) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = activeTabObj.icon,
-                                contentDescription = activeTabObj.label,
-                                tint = AppleMusicCatalog.appleRed,
-                                modifier = Modifier.size(22.dp)
-                            )
+                            if (activeTabObj.id == "radio") {
+                                IosRadioWavesIcon(tint = AppleMusicCatalog.appleRed, modifier = Modifier.size(22.dp))
+                            } else {
+                                Icon(
+                                    imageVector = activeTabObj.icon,
+                                    contentDescription = activeTabObj.label,
+                                    tint = AppleMusicCatalog.appleRed,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
                         }
                     }
 
@@ -751,17 +757,29 @@ private fun AppleFloatingTabBarRow(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            Icon(
-                                imageVector = tab.icon,
-                                contentDescription = tab.label,
-                                tint = tint,
-                                modifier = Modifier
-                                    .size(21.dp)
-                                    .graphicsLayer {
-                                        scaleX = iconScale
-                                        scaleY = iconScale
-                                    }
-                            )
+                            if (tab.id == "radio") {
+                                IosRadioWavesIcon(
+                                    tint = tint,
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .graphicsLayer {
+                                            scaleX = iconScale
+                                            scaleY = iconScale
+                                        }
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = tab.icon,
+                                    contentDescription = tab.label,
+                                    tint = tint,
+                                    modifier = Modifier
+                                        .size(21.dp)
+                                        .graphicsLayer {
+                                            scaleX = iconScale
+                                            scaleY = iconScale
+                                        }
+                                )
+                            }
                             Spacer(Modifier.height(1.dp))
                             Text(
                                 text = tab.label,
@@ -824,7 +842,7 @@ fun LiquidGlassContextMenuOverlay(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = if (isLightGlass) 0.12f else 0.34f))
+                .background(Color.Black.copy(alpha = if (isLightGlass) 0.04f else 0.30f))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
@@ -869,8 +887,8 @@ fun LiquidGlassContextMenuOverlay(
                         isLightGlass = isLightGlass,
                         blurRadius = 26.dp,
                         refractStrength = 18f,
-                        tintOverride = if (isLightGlass) Color(0xFFF6F6F9).copy(alpha = 0.62f)
-                        else Color(0xFF1C1C22).copy(alpha = 0.58f)
+                        tintOverride = if (isLightGlass) Color(0xFFF4F4F7).copy(alpha = 0.74f)
+                        else Color(0xFF1C1C22).copy(alpha = 0.68f)
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             // Top 3-item quick action bar (Add | Favorite | Share)
@@ -1016,8 +1034,8 @@ fun LiquidGlassContextMenuOverlay(
                         isLightGlass = isLightGlass,
                         specularBoost = true,
                         refractStrength = 20f,
-                        tintOverride = if (isLightGlass) Color(0xFFFFFFFF).copy(alpha = 0.76f)
-                        else Color(0xFF282832).copy(alpha = 0.72f)
+                        tintOverride = if (isLightGlass) Color(0xFFFFFFFF).copy(alpha = 0.86f)
+                        else Color(0xFF282832).copy(alpha = 0.78f)
                     ) {
                         Column(
                             modifier = Modifier.fillMaxSize(),

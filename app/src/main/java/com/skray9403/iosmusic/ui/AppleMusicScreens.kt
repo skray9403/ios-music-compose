@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ConfirmationNumber
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -280,7 +281,7 @@ fun AppleMusicRootApp(initialScreen: String? = null) {
  */
 @Composable
 private fun LibraryScreen(state: AppleMusicState, ink: Color, bg: Color) {
-    val pinned = AppleMusicCatalog.albums.take(6)
+    val pinned = AppleMusicCatalog.pinnedLibraryItems
 
     LazyColumn(
         modifier = Modifier
@@ -369,7 +370,11 @@ private fun LibraryScreen(state: AppleMusicState, ink: Color, bg: Color) {
                         .clickable(onClick = action),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(icon, contentDescription = label, tint = AppleMusicCatalog.appleRed, modifier = Modifier.size(23.dp))
+                    if (label == "Albums") {
+                        IosAlbumsStackIcon(tint = AppleMusicCatalog.appleRed, modifier = Modifier.size(23.dp))
+                    } else {
+                        Icon(icon, contentDescription = label, tint = AppleMusicCatalog.appleRed, modifier = Modifier.size(23.dp))
+                    }
                     Spacer(Modifier.width(14.dp))
                     Text(label, color = ink, fontSize = 19.sp, fontWeight = FontWeight.Normal, modifier = Modifier.weight(1f))
                     Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = ink.copy(alpha = 0.28f), modifier = Modifier.size(20.dp))
@@ -818,11 +823,12 @@ private fun FullBleedAlbumScreen(
                             }
                         )
                         Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = album.subtitle,
-                            color = ink.copy(alpha = 0.65f),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium
+                        DolbyLosslessMetaRow(
+                            prefix = "${album.genre} · ${album.year}",
+                            showDolby = album.subtitle.contains("Dolby"),
+                            qualityLabel = "Lossless",
+                            tint = ink.copy(alpha = 0.70f),
+                            fontSize = 12.sp
                         )
                         Spacer(Modifier.height(16.dp))
 
@@ -1109,8 +1115,8 @@ private fun FullBleedArtistScreen(
                     modifier = Modifier.padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = { state.toastMessage = "Favorited ${artist.name}" }, modifier = Modifier.size(34.dp)) {
-                        Icon(Icons.Rounded.StarOutline, contentDescription = "Favorite", tint = Color.White, modifier = Modifier.size(19.dp))
+                    IconButton(onClick = { state.toastMessage = "Share ${artist.name}" }, modifier = Modifier.size(34.dp)) {
+                        Icon(Icons.Rounded.IosShare, contentDescription = "Share", tint = Color.White, modifier = Modifier.size(18.dp))
                     }
                     IconButton(onClick = { state.contextMenuTrack = topTracks.firstOrNull() }, modifier = Modifier.size(34.dp)) {
                         Icon(Icons.Rounded.MoreHoriz, contentDescription = "More", tint = Color.White, modifier = Modifier.size(19.dp))

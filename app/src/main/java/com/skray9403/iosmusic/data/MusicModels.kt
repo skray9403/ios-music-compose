@@ -319,8 +319,29 @@ object AppleMusicCatalog {
             tintColor = Color(0xFFD98BA8),
             darkWash = Color(0xFF2B1722),
             trackIds = listOf("t4", "t1", "t2", "t7")
+        ),
+        AlbumItem(
+            id = "a7",
+            title = "Jupiter",
+            artist = "Nao",
+            year = 2025,
+            genre = "R&B/Soul",
+            subtitle = "R&B/Soul · 2025 · Dolby Atmos · Lossless",
+            editorialNote = "Radiant alt-R&B grooves and soaring falsetto arrangements glowing with warmth.",
+            seed = 2,
+            tintColor = Color(0xFFD93B3B),
+            darkWash = Color(0xFF2B1114),
+            trackIds = listOf("t3", "t6", "t4", "t8")
         )
     )
+
+    // 1:1 Pinned 3x2 Library order matching 1000142481.jpg:
+    // Row 1: Why Not More? | R&B Now | MIKE (circular)
+    // Row 2: Like A Ribbon | Earcandy | Jupiter
+    val pinnedLibraryItems: List<AlbumItem>
+        get() = listOf("a2", "a3", "a4", "a5", "a6", "a7").mapNotNull { id ->
+            albums.firstOrNull { it.id == id }
+        }
 
     val artists: List<ArtistItem> = listOf(
         ArtistItem(
