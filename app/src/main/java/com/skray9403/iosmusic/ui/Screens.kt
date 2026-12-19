@@ -189,7 +189,7 @@ fun IosMusicSuiteApp() {
                 }
 
                 // iOS 27 Beta 5 Zoom-In / Zoom-Out Album Detail Overlay (Beta Profiles arinSN9WZWQ)
-                AnimatedVisibility(
+                androidx.compose.animation.AnimatedVisibility(
                     visible = inPlaylistDetail,
                     enter = scaleIn(
                         initialScale = 0.82f,
