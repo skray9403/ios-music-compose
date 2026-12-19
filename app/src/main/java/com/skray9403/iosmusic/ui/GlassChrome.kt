@@ -95,6 +95,12 @@ import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material.icons.rounded.ThumbDownOffAlt
@@ -476,6 +482,50 @@ private val appleNavTabs = listOf(
  * - Detached Search Orb stays anchored on the right edge, smoothly scaling 62dp -> 54dp.
  * - Participates in SharedTransitionLayout so MiniPlayer morphs directly into Full Now Playing.
  */
+/**
+ * 1:1 iOS 26 Scroll-Collapsed Floating Top Liquid Glass Header Pill (01:08–01:12):
+ * Smoothly springs in at top-center once the user scrolls past the 34sp Large Title.
+ */
+@Composable
+fun FloatingScrolledTitlePill(
+    title: String,
+    visible: Boolean,
+    isLightGlass: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val ink = if (isLightGlass) Color(0xFF111114) else Color.White
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(180)) + scaleIn(
+            initialScale = 0.86f,
+            animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f)
+        ),
+        exit = fadeOut(tween(150)) + scaleOut(
+            targetScale = 0.90f,
+            animationSpec = tween(150)
+        ),
+        modifier = modifier
+            .statusBarsPadding()
+            .padding(top = 8.dp)
+    ) {
+        LiquidGlassSurface(
+            shape = RoundedCornerShape(999.dp),
+            isLightGlass = isLightGlass,
+            blurRadius = 8.dp,
+            refractStrength = 20f
+        ) {
+            Text(
+                text = title,
+                color = ink,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = (-0.2).sp,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 9.dp)
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun MorphingAppleBottomChrome(
@@ -485,12 +535,24 @@ fun MorphingAppleBottomChrome(
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null
 ) {
-    val activeTabObj = appleNavTabs.firstOrNull { it.id == state.activeTab } ?: appleNavTabs.last()
+    var lastNonSearchTab by remember { mutableStateOf("library") }
+    if (state.activeTab != "search") {
+        lastNonSearchTab = state.activeTab
+    }
+    val activeTabObj = appleNavTabs.firstOrNull { it.id == lastNonSearchTab } ?: appleNavTabs.last()
+    val searchActive = state.activeTab == "search"
+
     val collapseT by animateFloatAsState(
-        targetValue = if (state.bottomChromeCollapsed) 1f else 0f,
+        targetValue = if (state.bottomChromeCollapsed && !searchActive) 1f else 0f,
         animationSpec = MotionTokens.tabBarSettleSpring(),
         label = "bottomChromeCollapseT"
     )
+    val searchModeT by animateFloatAsState(
+        targetValue = if (searchActive) 1f else 0f,
+        animationSpec = MotionTokens.tabBarSettleSpring(),
+        label = "bottomChromeSearchT"
+    )
+    val tabCollapseT = maxOf(collapseT, searchModeT)
 
     val expandedMiniH = LayoutTokens.MusicMiniPlayerHeight // 48dp
     val miniGap = LayoutTokens.MusicMiniPlayerGapAboveTab  // 8dp
@@ -511,22 +573,30 @@ fun MorphingAppleBottomChrome(
             .height(totalHeight)
     ) {
         val fullW = maxWidth
-        val searchSize = lerp(LayoutTokens.PhotosDetachedSearchSize, collapsedH, collapseT)
-        val searchY = totalHeight - searchSize
-        val searchX = fullW - searchSize
+        val baseSearchSize = lerp(LayoutTokens.PhotosDetachedSearchSize, collapsedH, collapseT)
+        val expandedSearchBarW = (fullW - collapsedH - orbGap).coerceAtLeast(baseSearchSize)
+        val searchW = lerp(baseSearchSize, expandedSearchBarW, searchModeT)
+        val searchH = lerp(baseSearchSize, collapsedH, searchModeT)
+        val searchX = fullW - searchW
+        val searchY = totalHeight - searchH
 
-        // 1. Tab Bar Capsule -> Circular Active Tab Orb (physically shrinks from full tab width to 54dp circle)
+        // 1. Tab Bar Capsule -> Circular Active Tab Orb (shrinks on scroll OR when Search expands!)
         val tabExpandedW = (fullW - LayoutTokens.PhotosDetachedSearchSize - orbGap).coerceAtLeast(collapsedH)
-        val tabW = lerp(tabExpandedW, collapsedH, collapseT)
-        val tabH = lerp(expandedTabH, collapsedH, collapseT)
+        val tabW = lerp(tabExpandedW, collapsedH, tabCollapseT)
+        val tabH = lerp(expandedTabH, collapsedH, tabCollapseT)
         val tabY = totalHeight - tabH
 
         MorphingTabCapsule(
-            activeTab = state.activeTab,
+            activeTab = if (searchActive) lastNonSearchTab else state.activeTab,
             activeTabObj = activeTabObj,
             isLightGlass = isLightGlass,
-            collapseT = collapseT,
-            onExpandFromCollapsed = { state.bottomChromeCollapsed = false },
+            collapseT = tabCollapseT,
+            onExpandFromCollapsed = {
+                if (searchActive) {
+                    state.activeTab = lastNonSearchTab
+                }
+                state.bottomChromeCollapsed = false
+            },
             onSelectTab = { tabId ->
                 state.activeAlbumId = null
                 state.activeArtistId = null
@@ -538,7 +608,7 @@ fun MorphingAppleBottomChrome(
                 .height(tabH)
         )
 
-        // 2. MiniPlayer Pill -> glides DOWN & narrows into center slot between Tab Orb & Search Orb
+        // 2. MiniPlayer Pill -> glides DOWN on scroll collapse; stays floating above Search bar in Search mode (06:42)
         val miniX = lerp(0.dp, collapsedH + orbGap, collapseT)
         val miniCollapsedW = (fullW - collapsedH * 2f - orbGap * 2f).coerceAtLeast(120.dp)
         val miniW = lerp(fullW, miniCollapsedW, collapseT)
@@ -557,32 +627,94 @@ fun MorphingAppleBottomChrome(
                 .height(miniH)
         )
 
-        // 3. Detached Search Orb -> anchored right, smoothly scales 62dp -> 54dp
-        val searchActive = state.activeTab == "search"
+        // 3. Detached Search Orb -> physically morphs into Bottom Liquid Glass Search Input Bar (06:42–06:54)
         val inactiveInk = if (isLightGlass) Color(0xFF111114) else Color.White.copy(alpha = 0.88f)
+        val searchFieldAlpha = ((searchModeT - 0.35f) / 0.65f).coerceIn(0f, 1f)
         LiquidGlassSurface(
             modifier = Modifier
                 .offset(x = searchX, y = searchY)
-                .size(searchSize)
-                .iosPressScale(0.90f)
-                .clickable {
-                    state.activeAlbumId = null
-                    state.activeArtistId = null
-                    state.activeTab = "search"
-                    state.bottomChromeCollapsed = false
-                },
-            shape = CircleShape,
+                .width(searchW)
+                .height(searchH)
+                .then(
+                    if (!searchActive) {
+                        Modifier
+                            .iosPressScale(0.90f)
+                            .clickable {
+                                state.activeAlbumId = null
+                                state.activeArtistId = null
+                                state.activeTab = "search"
+                                state.bottomChromeCollapsed = false
+                            }
+                    } else Modifier
+                ),
+            shape = RoundedCornerShape(999.dp),
             isLightGlass = isLightGlass,
             specularBoost = searchActive,
-            refractStrength = 15f
+            refractStrength = 22f
         ) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Rounded.Search,
-                    contentDescription = "Search",
-                    tint = if (searchActive) AppleMusicCatalog.appleRed else inactiveInk,
-                    modifier = Modifier.size(lerp(24.dp, 22.dp, collapseT))
-                )
+            if (searchFieldAlpha < 0.05f) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = "Search",
+                        tint = inactiveInk,
+                        modifier = Modifier.size(lerp(24.dp, 22.dp, collapseT))
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = searchFieldAlpha }
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = "Search",
+                        tint = inactiveInk.copy(alpha = 0.72f),
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (state.searchQuery.isEmpty()) {
+                            Text(
+                                text = "Artists, Songs, Lyrics, and More",
+                                color = inactiveInk.copy(alpha = 0.54f),
+                                fontSize = 15.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        BasicTextField(
+                            value = state.searchQuery,
+                            onValueChange = { state.searchQuery = it },
+                            singleLine = true,
+                            textStyle = TextStyle(color = inactiveInk, fontSize = 15.sp),
+                            cursorBrush = SolidColor(AppleMusicCatalog.appleRed),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    if (state.searchQuery.isNotEmpty()) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Clear",
+                            tint = inactiveInk.copy(alpha = 0.65f),
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clickable { state.searchQuery = "" }
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.Mic,
+                            contentDescription = "Voice Search",
+                            tint = inactiveInk.copy(alpha = 0.65f),
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clickable { state.toastMessage = "Listening..." }
+                        )
+                    }
+                }
             }
         }
     }
@@ -847,13 +979,13 @@ private fun MorphingTabCapsule(
                 val tabWidth = maxWidth / appleNavTabs.size
                 val velStretch = (abs(dragVelocity) * 0.008f).coerceAtMost(0.18f)
                 val lensScaleX by animateFloatAsState(
-                    targetValue = if (pillDragging) 1.13f + velStretch else 1f,
-                    animationSpec = MotionTokens.glassPulseSpring(),
+                    targetValue = if (pillDragging) 1.24f + velStretch else 1f,
+                    animationSpec = spring(dampingRatio = 0.62f, stiffness = 420f),
                     label = "lensScaleX"
                 )
                 val lensScaleY by animateFloatAsState(
-                    targetValue = if (pillDragging) (1.07f - velStretch * 0.45f).coerceAtLeast(0.96f) else 1f,
-                    animationSpec = MotionTokens.glassPulseSpring(),
+                    targetValue = if (pillDragging) (1.20f - velStretch * 0.35f).coerceAtLeast(1.06f) else 1f,
+                    animationSpec = spring(dampingRatio = 0.62f, stiffness = 420f),
                     label = "lensScaleY"
                 )
 
@@ -896,7 +1028,7 @@ private fun MorphingTabCapsule(
                                         refractStrength = if (pillDragging) 30f else 18f,
                                         boost = if (pillDragging) 1f else 0.35f,
                                         isLight = isLightGlass,
-                                        magnify = if (pillDragging) 1.12f else 1.03f
+                                        magnify = if (pillDragging) 1.18f else 1.03f
                                     )
                                 }
                             }

@@ -46,6 +46,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.runtime.derivedStateOf
+
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -492,11 +497,16 @@ fun AppleMusicRootApp(initialScreen: String? = null) {
 @Composable
 private fun LibraryScreen(state: AppleMusicState, ink: Color, bg: Color) {
     val pinned = AppleMusicCatalog.pinnedLibraryItems
+    val listState = rememberLazyListState()
+    val scrolledPastTitle by remember {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 96 }
+    }
 
+    Box(modifier = Modifier.fillMaxSize().background(bg)) {
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
-            .background(bg)
             .statusBarsPadding(),
         contentPadding = PaddingValues(
             start = LayoutTokens.ScreenHorizontalMarginMusic,
@@ -632,6 +642,13 @@ private fun LibraryScreen(state: AppleMusicState, ink: Color, bg: Color) {
                 }
             }
         }
+    }
+        FloatingScrolledTitlePill(
+            title = "Library",
+            visible = scrolledPastTitle,
+            isLightGlass = !state.darkTheme,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
     }
 }
 
@@ -902,59 +919,142 @@ private fun RadioScreen(state: AppleMusicState, ink: Color, bg: Color) {
     }
 }
 
+private data class BrowseCategory(
+    val title: String,
+    val startColor: Color,
+    val endColor: Color,
+    val seed: Int,
+    val queryHint: String
+)
+
+private val appleBrowseCategories = listOf(
+    BrowseCategory("Spatial Audio", Color(0xFF0091EA), Color(0xFF311B92), 2, "The Mirror"),
+    BrowseCategory("Charts", Color(0xFFFF1744), Color(0xFFD500F9), 3, "Espresso"),
+    BrowseCategory("Pop", Color(0xFFFF4081), Color(0xFFFF6D00), 1, "Rock Music"),
+    BrowseCategory("Hip-Hop", Color(0xFFFF6D00), Color(0xFF212121), 5, "Nights"),
+    BrowseCategory("K-Pop", Color(0xFFE040FB), Color(0xFF2962FF), 4, "Wicked Games"),
+    BrowseCategory("Alternative", Color(0xFF00BFA5), Color(0xFF004D40), 8, "Happiness"),
+    BrowseCategory("Electronic", Color(0xFF00B0FF), Color(0xFF1A237E), 2, "The Mirror"),
+    BrowseCategory("R&B", Color(0xFFAA00FF), Color(0xFF4A148C), 6, "Wicked Games"),
+    BrowseCategory("Hard Rock", Color(0xFFD50000), Color(0xFF1C1C1E), 7, "Rock Music"),
+    BrowseCategory("Gaming", Color(0xFF00E676), Color(0xFF006064), 3, "Nights"),
+    BrowseCategory("After Hours", Color(0xFF3D5AFE), Color(0xFF0D0D1A), 4, "Summertime"),
+    BrowseCategory("Live Music", Color(0xFFFF3D00), Color(0xFF880E4F), 1, "Video Games"),
+    BrowseCategory("Fitness", Color(0xFF76FF03), Color(0xFF1B5E20), 5, "Espresso"),
+    BrowseCategory("Indie", Color(0xFFFFAB00), Color(0xFFBF360C), 8, "Happiness")
+)
+
 @Composable
 private fun SearchScreen(state: AppleMusicState, ink: Color, bg: Color) {
     val query = state.searchQuery.trim().lowercase()
-    val filtered = if (query.isBlank()) AppleMusicCatalog.tracks
+    val filtered = if (query.isBlank()) emptyList()
     else AppleMusicCatalog.tracks.filter {
         it.title.lowercase().contains(query) || it.artist.lowercase().contains(query) || it.album.lowercase().contains(query)
     }
+    val listState = rememberLazyListState()
+    val scrolledPastTitle by remember {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 96 }
+    }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(bg)
-            .statusBarsPadding(),
-        contentPadding = PaddingValues(
-            start = LayoutTokens.ScreenHorizontalMarginMusic,
-            end = LayoutTokens.ScreenHorizontalMarginMusic,
-            top = 10.dp,
-            bottom = 168.dp
-        )
-    ) {
-        item {
-            ScreenHeaderBar("Search", ink, state.darkTheme, false, {}, { state.darkTheme = !state.darkTheme })
-            Spacer(Modifier.height(10.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(LayoutTokens.SearchFieldHeight)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(ink.copy(alpha = 0.08f))
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Rounded.Search, contentDescription = null, tint = ink.copy(alpha = 0.5f), modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Box(modifier = Modifier.weight(1f)) {
-                    if (state.searchQuery.isEmpty()) {
-                        Text("Artists, Songs, Lyrics, and More", color = ink.copy(alpha = 0.45f), fontSize = LayoutTokens.SearchPlaceholderSize)
-                    }
-                    BasicTextField(
-                        value = state.searchQuery,
-                        onValueChange = { state.searchQuery = it },
-                        singleLine = true,
-                        textStyle = TextStyle(color = ink, fontSize = LayoutTokens.SearchPlaceholderSize),
-                        cursorBrush = SolidColor(AppleMusicCatalog.appleRed),
-                        modifier = Modifier.fillMaxWidth()
+    Box(modifier = Modifier.fillMaxSize().background(bg)) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding(),
+            contentPadding = PaddingValues(
+                start = LayoutTokens.ScreenHorizontalMarginMusic,
+                end = LayoutTokens.ScreenHorizontalMarginMusic,
+                top = 10.dp,
+                bottom = 176.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                ScreenHeaderBar("Search", ink, state.darkTheme, false, { _ -> }, { state.darkTheme = !state.darkTheme })
+            }
+
+            if (query.isBlank()) {
+                item {
+                    Text(
+                        text = "Browse Categories",
+                        color = ink,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.3).sp
                     )
                 }
+                items(appleBrowseCategories.chunked(2)) { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        pair.forEach { cat ->
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .aspectRatio(1.48f)
+                                    .iosPressScale(0.95f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Brush.linearGradient(listOf(cat.startColor, cat.endColor)))
+                                    .clickable { state.searchQuery = cat.queryHint }
+                            ) {
+                                AlbumArtwork(
+                                    seed = cat.seed,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .graphicsLayer { alpha = 0.42f }
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            Brush.verticalGradient(
+                                                0.0f to cat.startColor.copy(alpha = 0.35f),
+                                                0.55f to cat.endColor.copy(alpha = 0.42f),
+                                                1.0f to Color.Black.copy(alpha = 0.56f)
+                                            )
+                                        )
+                                )
+                                Text(
+                                    text = cat.title,
+                                    color = Color.White,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = (-0.2).sp,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomStart)
+                                        .padding(12.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                if (filtered.isEmpty()) {
+                    item {
+                        Text(
+                            text = "No results for "${state.searchQuery}"",
+                            color = ink.copy(alpha = 0.56f),
+                            fontSize = 15.sp,
+                            modifier = Modifier.padding(top = 24.dp)
+                        )
+                    }
+                } else {
+                    items(filtered) { track ->
+                        AppleTrackRow(track = track, state = state, ink = ink)
+                    }
+                }
             }
-            Spacer(Modifier.height(18.dp))
         }
-        items(filtered) { track ->
-            AppleTrackRow(track = track, state = state, ink = ink)
-        }
+
+        FloatingScrolledTitlePill(
+            title = "Search",
+            visible = scrolledPastTitle,
+            isLightGlass = !state.darkTheme,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
     }
 }
 
@@ -1143,20 +1243,57 @@ private fun FullBleedAlbumScreen(
                 onClick = onBack
             )
             var albumMoreAnchor by remember { mutableStateOf(Offset.Zero) }
-            GlassCircleButton(
-                icon = Icons.Rounded.MoreHoriz,
-                contentDescription = "More",
+            var albumAdded by remember(album.id) { mutableStateOf(false) }
+            LiquidGlassSurface(
+                shape = RoundedCornerShape(999.dp),
                 isLightGlass = lightWash,
-                modifier = Modifier.onGloballyPositioned { albumMoreAnchor = it.boundsInRoot().center },
-                onClick = {
-                    state.openContextMenu(
-                        kind = ContextMenuKind.ALBUM,
-                        anchorX = albumMoreAnchor.x,
-                        anchorY = albumMoreAnchor.y,
-                        album = album
-                    )
+                blurRadius = 7.dp,
+                refractStrength = 22f,
+                modifier = Modifier.height(42.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = {
+                            albumAdded = !albumAdded
+                            state.toastMessage = if (albumAdded) "Added to Library" else "Removed from Library"
+                        },
+                        modifier = Modifier
+                            .size(34.dp)
+                            .iosPressScale(0.86f)
+                    ) {
+                        Icon(
+                            imageVector = if (albumAdded) Icons.Rounded.Check else Icons.Rounded.ArrowDownward,
+                            contentDescription = "Download",
+                            tint = if (lightWash) Color(0xFF111114) else Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            state.openContextMenu(
+                                kind = ContextMenuKind.ALBUM,
+                                anchorX = albumMoreAnchor.x,
+                                anchorY = albumMoreAnchor.y,
+                                album = album
+                            )
+                        },
+                        modifier = Modifier
+                            .size(34.dp)
+                            .iosPressScale(0.86f)
+                            .onGloballyPositioned { albumMoreAnchor = it.boundsInRoot().center }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MoreHoriz,
+                            contentDescription = "More",
+                            tint = if (lightWash) Color(0xFF111114) else Color.White,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
                 }
-            )
+            }
         }
     }
 }
