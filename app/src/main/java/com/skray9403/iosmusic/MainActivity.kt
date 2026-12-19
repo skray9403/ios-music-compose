@@ -7,28 +7,19 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import com.skray9403.iosmusic.ui.IosMusicSuiteApp
+import androidx.compose.material3.lightColorScheme
+import com.skray9403.iosmusic.ui.AppleMusicRootApp
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
+            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT)
         )
         setContent {
-            MaterialTheme(
-                colorScheme = darkColorScheme(
-                    background = androidx.compose.ui.graphics.Color(0xFF000000),
-                    surface = androidx.compose.ui.graphics.Color(0xFF121212),
-                    primary = androidx.compose.ui.graphics.Color(0xFFFA243C),
-                    secondary = androidx.compose.ui.graphics.Color(0xFF1ED760),
-                    onBackground = androidx.compose.ui.graphics.Color.White,
-                    onSurface = androidx.compose.ui.graphics.Color.White
-                )
-            ) {
-                IosMusicSuiteApp()
+            MaterialTheme(colorScheme = lightColorScheme()) {
+                AppleMusicRootApp()
             }
         }
     }
