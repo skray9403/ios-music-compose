@@ -339,7 +339,9 @@ fun SwipeableMiniPlayer(
         isApple -> RoundedCornerShape(22.dp)
         else -> RoundedCornerShape(10.dp)
     }
-    val bgTint = if (isApple) Color(0xFF1C1C22).copy(alpha = 0.86f) else track.miniTint
+    val bgTint = if (isApple) {
+        androidx.compose.ui.graphics.lerp(Color(0xFF1E1E26), track.secondaryColor, 0.44f).copy(alpha = 0.78f)
+    } else track.miniTint
 
     Box(
         modifier = modifier
@@ -499,6 +501,7 @@ private data class NavTabItem(val id: String, val label: String, val icon: Image
 fun AppleCollapsedBottomChrome(
     state: MusicPlayerState,
     accentColor: Color,
+    adaptiveColor: Color = state.currentTrack.secondaryColor,
     onExpandNowPlaying: () -> Unit,
     onTapTabOrb: () -> Unit,
     onTapSearchOrb: () -> Unit,
@@ -525,7 +528,8 @@ fun AppleCollapsedBottomChrome(
                 .iosPressScale(0.88f)
                 .clickable { onTapTabOrb() },
             shape = CircleShape,
-            tint = Color(0xFF1A1A22).copy(alpha = 0.84f)
+            tint = Color(0xFF1A1A22).copy(alpha = 0.78f),
+            adaptiveColor = adaptiveColor
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Icon(activeIcon, contentDescription = "Tabs", tint = Color.White, modifier = Modifier.size(22.dp))
@@ -545,7 +549,8 @@ fun AppleCollapsedBottomChrome(
                 .iosPressScale(0.88f)
                 .clickable { onTapSearchOrb() },
             shape = CircleShape,
-            tint = if (state.activeTab == "search") accentColor.copy(alpha = 0.3f) else Color(0xFF1A1A22).copy(alpha = 0.84f)
+            tint = if (state.activeTab == "search") accentColor.copy(alpha = 0.3f) else Color(0xFF1A1A22).copy(alpha = 0.78f),
+            adaptiveColor = adaptiveColor
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.Search, contentDescription = "Search", tint = Color.White, modifier = Modifier.size(22.dp))
@@ -558,6 +563,7 @@ fun AppleCollapsedBottomChrome(
 fun AppleLiquidGlassBottomBar(
     activeTab: String,
     accentColor: Color,
+    adaptiveColor: Color? = null,
     onSelectTab: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -584,7 +590,8 @@ fun AppleLiquidGlassBottomBar(
                 .weight(1f)
                 .height(60.dp),
             shape = RoundedCornerShape(999.dp),
-            tint = Color(0xFF1A1A22).copy(alpha = 0.84f)
+            tint = Color(0xFF1A1A22).copy(alpha = 0.80f),
+            adaptiveColor = adaptiveColor
         ) {
             BoxWithConstraints(
                 modifier = Modifier
@@ -650,7 +657,8 @@ fun AppleLiquidGlassBottomBar(
                 .iosPressScale(0.9f)
                 .clickable { onSelectTab("search") },
             shape = CircleShape,
-            tint = if (searchActive) accentColor.copy(alpha = 0.3f) else Color(0xFF1A1A22).copy(alpha = 0.84f)
+            tint = if (searchActive) accentColor.copy(alpha = 0.3f) else Color(0xFF1A1A22).copy(alpha = 0.80f),
+            adaptiveColor = adaptiveColor
         ) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Icon(
@@ -812,6 +820,7 @@ fun AppleLiquidGlassContextMenu(
     track: DummyTrack?,
     isLiked: Boolean,
     accentColor: Color,
+    adaptiveColor: Color? = null,
     onDismiss: () -> Unit,
     onQueueNext: (DummyTrack) -> Unit,
     onQueueLater: (DummyTrack) -> Unit,
@@ -846,7 +855,8 @@ fun AppleLiquidGlassContextMenu(
             ) {
                 LiquidGlassSurface(
                     shape = RoundedCornerShape(26.dp),
-                    tint = Color(0xFF232028).copy(alpha = 0.76f),
+                    tint = Color(0xFF232028).copy(alpha = 0.70f),
+                    adaptiveColor = adaptiveColor ?: track.secondaryColor,
                     modifier = Modifier
                         .width(248.dp)
                         .clickable(

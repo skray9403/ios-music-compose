@@ -223,16 +223,30 @@ fun LiquidGlassSurface(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(999.dp),
     tint: Color = Color(0xFF222228).copy(alpha = 0.82f),
+    adaptiveColor: Color? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
+    // iOS 27 Liquid Glass: adapts its translucent glass tint to the color behind it rather than always tinting dark
+    val resolvedTint = if (adaptiveColor != null) {
+        androidx.compose.ui.graphics.lerp(tint, adaptiveColor, 0.48f).copy(alpha = 0.74f)
+    } else {
+        tint
+    }
     Box(
         modifier = modifier
             .clip(shape)
-            .background(tint)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        resolvedTint.copy(alpha = (resolvedTint.alpha + 0.08f).coerceAtMost(0.92f)),
+                        resolvedTint
+                    )
+                )
+            )
             .border(
                 width = 1.dp,
                 brush = Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.08f))
+                    listOf(Color.White.copy(alpha = 0.36f), Color.White.copy(alpha = 0.12f))
                 ),
                 shape = shape
             ),
