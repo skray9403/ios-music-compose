@@ -5,6 +5,13 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import com.skray9403.iosmusic.data.ContextMenuKind
+
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.slideInHorizontally
@@ -255,12 +262,32 @@ fun AppleMusicRootApp(initialScreen: String? = null) {
                                 translationX = -effectiveParallax * size.width * 0.22f
                             }
                     ) {
+                        val tabIndexMap = mapOf("home" to 0, "new" to 1, "radio" to 2, "library" to 3, "search" to 4)
                         AnimatedContent(
                             targetState = state.activeTab,
                             transitionSpec = {
-                                fadeIn(MotionTokens.fastFadeSpring()) togetherWith fadeOut(MotionTokens.fastFadeSpring())
+                                val fromIdx = tabIndexMap[initialState] ?: 0
+                                val toIdx = tabIndexMap[targetState] ?: 0
+                                val dir = if (toIdx >= fromIdx) 1 else -1
+                                (fadeIn(tween(240)) +
+                                    slideInHorizontally(
+                                        initialOffsetX = { fullWidth -> (fullWidth * 0.06f * dir).toInt() },
+                                        animationSpec = spring(dampingRatio = 0.88f, stiffness = 340f)
+                                    ) +
+                                    scaleIn(
+                                        initialScale = 0.978f,
+                                        animationSpec = spring(dampingRatio = 0.88f, stiffness = 340f)
+                                    )) togetherWith (fadeOut(tween(190)) +
+                                    slideOutHorizontally(
+                                        targetOffsetX = { fullWidth -> (-fullWidth * 0.04f * dir).toInt() },
+                                        animationSpec = spring(dampingRatio = 0.90f, stiffness = 360f)
+                                    ) +
+                                    scaleOut(
+                                        targetScale = 0.985f,
+                                        animationSpec = tween(190)
+                                    ))
                             },
-                            label = "tabCrossfade"
+                            label = "tabTransition"
                         ) { tab ->
                             when (tab) {
                                 "home" -> HomeScreen(state, primaryInk, canvasBg)
@@ -484,7 +511,7 @@ private fun LibraryScreen(state: AppleMusicState, ink: Color, bg: Color) {
                 ink = ink,
                 darkTheme = state.darkTheme,
                 showMore = true,
-                onMoreClick = { state.contextMenuAlbum = AppleMusicCatalog.albums.first() },
+                onMoreClick = { anchor -> state.openContextMenu(ContextMenuKind.LIBRARY, anchor.x, anchor.y) },
                 onToggleTheme = { state.darkTheme = !state.darkTheme }
             )
             Spacer(Modifier.height(14.dp))
@@ -631,7 +658,7 @@ private fun HomeScreen(state: AppleMusicState, ink: Color, bg: Color) {
                     ink = ink,
                     darkTheme = state.darkTheme,
                     showMore = false,
-                    onMoreClick = {},
+                    onMoreClick = { _ -> },
                     onToggleTheme = { state.darkTheme = !state.darkTheme }
                 )
             }
@@ -1115,11 +1142,20 @@ private fun FullBleedAlbumScreen(
                 isLightGlass = lightWash,
                 onClick = onBack
             )
+            var albumMoreAnchor by remember { mutableStateOf(Offset.Zero) }
             GlassCircleButton(
                 icon = Icons.Rounded.MoreHoriz,
                 contentDescription = "More",
                 isLightGlass = lightWash,
-                onClick = { state.contextMenuAlbum = album }
+                modifier = Modifier.onGloballyPositioned { albumMoreAnchor = it.boundsInRoot().center },
+                onClick = {
+                    state.openContextMenu(
+                        kind = ContextMenuKind.ALBUM,
+                        anchorX = albumMoreAnchor.x,
+                        anchorY = albumMoreAnchor.y,
+                        album = album
+                    )
+                }
             )
         }
     }
@@ -1301,7 +1337,21 @@ private fun FullBleedArtistScreen(
                     IconButton(onClick = { state.toastMessage = "Share ${artist.name}" }, modifier = Modifier.size(34.dp)) {
                         Icon(Icons.Rounded.IosShare, contentDescription = "Share", tint = Color.White, modifier = Modifier.size(18.dp))
                     }
-                    IconButton(onClick = { state.contextMenuTrack = topTracks.firstOrNull() }, modifier = Modifier.size(34.dp)) {
+                    var artistMoreAnchor by remember { mutableStateOf(Offset.Zero) }
+                    IconButton(
+                        onClick = {
+                            state.openContextMenu(
+                                kind = ContextMenuKind.ARTIST,
+                                anchorX = artistMoreAnchor.x,
+                                anchorY = artistMoreAnchor.y,
+                                artist = artist,
+                                track = topTracks.firstOrNull()
+                            )
+                        },
+                        modifier = Modifier
+                            .size(34.dp)
+                            .onGloballyPositioned { artistMoreAnchor = it.boundsInRoot().center }
+                    ) {
                         Icon(Icons.Rounded.MoreHoriz, contentDescription = "More", tint = Color.White, modifier = Modifier.size(19.dp))
                     }
                 }
@@ -1316,7 +1366,7 @@ private fun ScreenHeaderBar(
     ink: Color,
     darkTheme: Boolean,
     showMore: Boolean,
-    onMoreClick: () -> Unit,
+    onMoreClick: (Offset) -> Unit,
     onToggleTheme: () -> Unit
 ) {
     Row(
@@ -1330,12 +1380,22 @@ private fun ScreenHeaderBar(
             color = ink,
             fontSize = LayoutTokens.LargeTitleSize,
             fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.6).sp,
             modifier = Modifier.weight(1f)
         )
         if (showMore) {
-            IconButton(onClick = onMoreClick) {
-                Icon(Icons.Rounded.MoreHoriz, contentDescription = "More", tint = ink, modifier = Modifier.size(24.dp))
-            }
+            var moreAnchor by remember { mutableStateOf(Offset.Zero) }
+            GlassCircleButton(
+                icon = Icons.Rounded.MoreHoriz,
+                contentDescription = "More",
+                isLightGlass = !darkTheme,
+                size = 34.dp,
+                tint = ink,
+                modifier = Modifier
+                    .padding(end = 10.dp)
+                    .onGloballyPositioned { moreAnchor = it.boundsInRoot().center },
+                onClick = { onMoreClick(moreAnchor) }
+            )
         }
         // Profile Avatar orb — tap to switch between iOS 26 Light & Dark Liquid Glass
         Box(
@@ -1432,7 +1492,18 @@ private fun AppleTrackRow(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            IconButton(onClick = { state.contextMenuTrack = track }) {
+            var trackMoreAnchor by remember { mutableStateOf(Offset.Zero) }
+            IconButton(
+                onClick = {
+                    state.openContextMenu(
+                        kind = ContextMenuKind.TRACK,
+                        anchorX = trackMoreAnchor.x,
+                        anchorY = trackMoreAnchor.y,
+                        track = track
+                    )
+                },
+                modifier = Modifier.onGloballyPositioned { trackMoreAnchor = it.boundsInRoot().center }
+            ) {
                 Icon(Icons.Rounded.MoreHoriz, contentDescription = "More", tint = ink.copy(alpha = 0.65f), modifier = Modifier.size(20.dp))
             }
         }

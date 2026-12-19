@@ -78,6 +78,11 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import com.skray9403.iosmusic.data.ContextMenuKind
+
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -388,13 +393,22 @@ private fun NowPlayingArtworkPane(
                     )
                 }
                 Spacer(Modifier.width(10.dp))
+                var npMoreAnchor1 by remember { mutableStateOf(Offset.Zero) }
                 Box(
                     modifier = Modifier
                         .size(32.dp)
                         .iosPressScale(0.86f)
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = 0.16f))
-                        .clickable { state.contextMenuTrack = track },
+                        .onGloballyPositioned { npMoreAnchor1 = it.boundsInRoot().center }
+                        .clickable {
+                            state.openContextMenu(
+                                kind = ContextMenuKind.NOW_PLAYING,
+                                anchorX = npMoreAnchor1.x,
+                                anchorY = npMoreAnchor1.y,
+                                track = track
+                            )
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -508,12 +522,22 @@ private fun NowPlayingWordLyricsPane(
                 )
             }
             Spacer(Modifier.width(8.dp))
+            var npMoreAnchor2 by remember { mutableStateOf(Offset.Zero) }
             Box(
                 modifier = Modifier
                     .size(30.dp)
+                    .iosPressScale(0.86f)
                     .clip(CircleShape)
                     .background(Color.White.copy(alpha = 0.16f))
-                    .clickable { state.contextMenuTrack = track },
+                    .onGloballyPositioned { npMoreAnchor2 = it.boundsInRoot().center }
+                    .clickable {
+                        state.openContextMenu(
+                            kind = ContextMenuKind.NOW_PLAYING,
+                            anchorX = npMoreAnchor2.x,
+                            anchorY = npMoreAnchor2.y,
+                            track = track
+                        )
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -782,7 +806,18 @@ private fun NowPlayingQueuePane(
                         Text(item.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                         Text(item.artist, color = Color.White.copy(alpha = 0.62f), fontSize = 13.sp, maxLines = 1)
                     }
-                    IconButton(onClick = { state.contextMenuTrack = item }) {
+                    var queueItemAnchor by remember { mutableStateOf(Offset.Zero) }
+                    IconButton(
+                        onClick = {
+                            state.openContextMenu(
+                                kind = ContextMenuKind.TRACK,
+                                anchorX = queueItemAnchor.x,
+                                anchorY = queueItemAnchor.y,
+                                track = item
+                            )
+                        },
+                        modifier = Modifier.onGloballyPositioned { queueItemAnchor = it.boundsInRoot().center }
+                    ) {
                         Icon(Icons.Rounded.MoreHoriz, contentDescription = "More", tint = Color.White.copy(alpha = 0.7f))
                     }
                 }

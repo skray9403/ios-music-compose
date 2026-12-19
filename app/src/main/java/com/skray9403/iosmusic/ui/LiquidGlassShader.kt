@@ -7,10 +7,11 @@ import androidx.annotation.RequiresApi
 import androidx.compose.ui.graphics.asComposeRenderEffect
 
 /**
- * Real GPU AGSL optical refraction shader approximating iOS 26 _UILiquidLensView (SDFView + ClearGlassView):
- * - Computes an analytical rounded-capsule Signed Distance Field (SDF)
- * - Bends backdrop pixels along the curved bevel with subtle RGB chromatic dispersion
- * - Adds directional Fresnel rim specular highlights + soft internal glass sheen
+ * Real GPU AGSL optical refraction shader for iOS 26 Liquid Glass (_UILiquidLensView):
+ * - Analytical rounded-capsule Signed Distance Field (SDF) with curved dome normal
+ * - Center optical lens magnification (uMagnify > 1.0 for active tab lens & context orb)
+ * - Strong rim bevel refraction + RGB chromatic dispersion along the glass edge
+ * - Vibrancy saturation boost + dual-angle directional Fresnel specular caustics
  */
 internal object LiquidGlassShader {
 
@@ -21,6 +22,7 @@ internal object LiquidGlassShader {
         uniform float uRefractStrength;
         uniform float uBoost;
         uniform float uIsLight;
+        uniform float uMagnify;
 
         float sdRoundedBox(float2 p, float2 b, float r) {
             float2 q = abs(p) - b + float2(r);
@@ -33,7 +35,6 @@ internal object LiquidGlassShader {
             float2 p = fragCoord - halfSize;
 
             float d = sdRoundedBox(p, halfSize, r);
-            // Distance inward from the glass edge in pixels (0 at rim, positive inside)
             float edgeDist = max(-d, 0.0);
 
             // Analytical SDF gradient (outward normal at the curved glass bevel)
@@ -45,43 +46,52 @@ internal object LiquidGlassShader {
             float gLen = max(length(grad), 0.0001);
             float2 normal = grad / gLen;
 
-            // Bevel band width (~18px at 420dpi) where optical lens curvature bends light
-            float bevelWidth = clamp(min(uSize.x, uSize.y) * 0.24, 10.0, 26.0);
+            // Sculpted bevel band where glass curvature bends background light
+            float bevelWidth = clamp(min(uSize.x, uSize.y) * 0.30, 12.0, 34.0);
             float bevelT = 1.0 - smoothstep(0.0, bevelWidth, edgeDist);
-            // Steep curved lens displacement near the rim
-            float lensCurve = bevelT * bevelT * uRefractStrength * (1.0 + 0.35 * uBoost);
+            float domeCurve = pow(bevelT, 2.15) * uRefractStrength * (1.0 + 0.42 * uBoost);
+
+            // Optional center magnification (pulls UVs slightly toward center for convex lens effect)
+            float mag = max(uMagnify, 1.0);
+            float2 baseCoord = halfSize + p / mag;
 
             float2 minC = float2(1.0, 1.0);
             float2 maxC = max(uSize - float2(1.0, 1.0), minC);
 
-            // Chromatic dispersion across RGB channels along the refracted rim
-            float2 dispBase = -normal * lensCurve;
-            float2 uvR = clamp(fragCoord + dispBase * 1.14, minC, maxC);
-            float2 uvG = clamp(fragCoord + dispBase * 1.00, minC, maxC);
-            float2 uvB = clamp(fragCoord + dispBase * 0.86, minC, maxC);
+            // Chromatic dispersion across RGB channels along the curved rim
+            float2 dispBase = -normal * domeCurve;
+            float2 uvR = clamp(baseCoord + dispBase * 1.18, minC, maxC);
+            float2 uvG = clamp(baseCoord + dispBase * 1.00, minC, maxC);
+            float2 uvB = clamp(baseCoord + dispBase * 0.82, minC, maxC);
 
             half4 cR = content.eval(uvR);
             half4 cG = content.eval(uvG);
             half4 cB = content.eval(uvB);
             half4 refracted = half4(cR.r, cG.g, cB.b, cG.a);
 
-            // Directional Fresnel specular caustic (top-left primary + bottom-right bounce)
-            float2 lightDir1 = normalize(float2(-0.55, -0.83));
-            float2 lightDir2 = normalize(float2(0.50, 0.86));
-            float rimMask = 1.0 - smoothstep(0.0, 3.2, edgeDist);
-            float innerGlowMask = 1.0 - smoothstep(0.0, bevelWidth * 0.65, edgeDist);
+            // Dual-angle directional Fresnel specular caustics (top-left primary + bottom-right bounce)
+            float2 lightDir1 = normalize(float2(-0.52, -0.85));
+            float2 lightDir2 = normalize(float2(0.48, 0.88));
+            float rimMask = 1.0 - smoothstep(0.0, 3.6, edgeDist);
+            float innerGlowMask = 1.0 - smoothstep(0.0, bevelWidth * 0.72, edgeDist);
+            // Subtle refractive dark-edge contrast just inside the specular rim so light glass reads on white
+            float innerContrastBand = smoothstep(1.5, 4.5, edgeDist) * (1.0 - smoothstep(4.5, 11.0, edgeDist));
 
-            float spec1 = pow(max(dot(normal, lightDir1), 0.0), 2.2);
-            float spec2 = pow(max(dot(normal, lightDir2), 0.0), 3.0);
+            float spec1 = pow(max(dot(normal, lightDir1), 0.0), 2.0);
+            float spec2 = pow(max(dot(normal, lightDir2), 0.0), 2.6);
 
-            float specularStrength = (uIsLight > 0.5) ? 0.55 : 0.42;
-            float rimHighlight = rimMask * (0.28 + 0.72 * spec1 + 0.32 * spec2) * (specularStrength + 0.22 * uBoost);
-            float bevelSheen = innerGlowMask * (0.06 + 0.10 * spec1 + 0.06 * uBoost);
+            float specularStrength = (uIsLight > 0.5) ? 0.68 : 0.52;
+            float rimHighlight = rimMask * (0.34 + 0.76 * spec1 + 0.38 * spec2) * (specularStrength + 0.25 * uBoost);
+            float bevelSheen = innerGlowMask * (0.05 + 0.12 * spec1 + 0.07 * uBoost);
+            float contrastDip = (uIsLight > 0.5) ? (innerContrastBand * 0.045) : 0.0;
 
-            half3 glassColor = refracted.rgb + half3(rimHighlight + bevelSheen);
-            // Slight saturation/clarity lift inside the liquid glass lens
+            half3 glassColor = refracted.rgb + half3(rimHighlight + bevelSheen - contrastDip);
+            // iOS 26 vibrancy saturation boost + subtle light clarity lift
             half luma = dot(glassColor, half3(0.299, 0.587, 0.114));
-            glassColor = mix(half3(luma), glassColor, half(1.08 + 0.06 * uBoost));
+            glassColor = mix(half3(luma), glassColor, half(1.24 + 0.10 * uBoost));
+            if (uIsLight > 0.5) {
+                glassColor = glassColor + half3(0.03);
+            }
 
             return half4(clamp(glassColor, half3(0.0), half3(1.0)), refracted.a);
         }
@@ -95,13 +105,15 @@ internal object LiquidGlassShader {
         cornerRadiusPx: Float,
         refractStrength: Float,
         boost: Float,
-        isLight: Boolean
+        isLight: Boolean,
+        magnify: Float = 1f
     ): androidx.compose.ui.graphics.RenderEffect {
         shader.setFloatUniform("uSize", widthPx, heightPx)
         shader.setFloatUniform("uCornerRadius", cornerRadiusPx)
         shader.setFloatUniform("uRefractStrength", refractStrength)
         shader.setFloatUniform("uBoost", boost)
         shader.setFloatUniform("uIsLight", if (isLight) 1f else 0f)
+        shader.setFloatUniform("uMagnify", magnify)
         return RenderEffect
             .createRuntimeShaderEffect(shader, "content")
             .asComposeRenderEffect()

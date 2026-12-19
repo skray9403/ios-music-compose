@@ -406,6 +406,23 @@ object AppleMusicCatalog {
     fun trackById(id: String): Track = tracks.firstOrNull { it.id == id } ?: tracks.first()
 }
 
+enum class ContextMenuKind {
+    LIBRARY,
+    ALBUM,
+    TRACK,
+    ARTIST,
+    NOW_PLAYING
+}
+
+data class ContextMenuRequest(
+    val kind: ContextMenuKind,
+    val anchorX: Float? = null,
+    val anchorY: Float? = null,
+    val track: Track? = null,
+    val album: AlbumItem? = null,
+    val artist: ArtistItem? = null
+)
+
 class AppleMusicState {
     var darkTheme by mutableStateOf(false) // Defaults to crisp iOS 26 Light Mode (toggleable in Profile)
     var activeTab by mutableStateOf("library") // home, new, radio, library, search
@@ -425,8 +442,35 @@ class AppleMusicState {
     var showAirPlayPopover by mutableStateOf(false)
     var showProfileSheet by mutableStateOf(false)
 
+    var contextMenuRequest by mutableStateOf<ContextMenuRequest?>(null)
     var contextMenuTrack by mutableStateOf<Track?>(null)
     var contextMenuAlbum by mutableStateOf<AlbumItem?>(null)
+
+    fun openContextMenu(
+        kind: ContextMenuKind,
+        anchorX: Float? = null,
+        anchorY: Float? = null,
+        track: Track? = null,
+        album: AlbumItem? = null,
+        artist: ArtistItem? = null
+    ) {
+        contextMenuTrack = track
+        contextMenuAlbum = album
+        contextMenuRequest = ContextMenuRequest(
+            kind = kind,
+            anchorX = anchorX,
+            anchorY = anchorY,
+            track = track,
+            album = album,
+            artist = artist
+        )
+    }
+
+    fun dismissContextMenu() {
+        contextMenuRequest = null
+        contextMenuTrack = null
+        contextMenuAlbum = null
+    }
     var toastMessage by mutableStateOf<String?>(null)
 
     var searchQuery by mutableStateOf("")

@@ -18,6 +18,27 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.ConfirmationNumber
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Sort
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.unit.IntOffset
+import com.skray9403.iosmusic.data.ContextMenuKind
+import com.skray9403.iosmusic.data.ContextMenuRequest
+import com.skray9403.iosmusic.data.NowPlayingSubView
+import kotlin.math.roundToInt
+
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -194,13 +215,48 @@ fun DriftingColorMeshBackground(
                 }
                 .blur(76.dp)
         )
+        // Orbiting Apple Music luminous mesh blobs for fluid organic color movement
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    translationX = 140f * sin(phase * 0.9f)
+                    translationY = -120f * cos(phase * 0.7f)
+                }
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            primary.copy(alpha = 0.52f),
+                            Color.Transparent
+                        ),
+                        radius = 820f
+                    )
+                )
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    translationX = -150f * cos(phase * 0.65f)
+                    translationY = 160f * sin(phase * 0.85f)
+                }
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            secondary.copy(alpha = 0.48f),
+                            Color.Transparent
+                        ),
+                        radius = 760f
+                    )
+                )
+        )
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0.0f to primary.copy(alpha = 0.24f),
-                        0.48f to secondary.copy(alpha = 0.28f),
+                        0.0f to primary.copy(alpha = 0.20f),
+                        0.48f to secondary.copy(alpha = 0.22f),
                         1.0f to Color.Black.copy(alpha = 0.72f)
                     )
                 )
@@ -217,9 +273,10 @@ fun LiquidGlassSurface(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(999.dp),
     isLightGlass: Boolean = true,
-    blurRadius: Dp = 20.dp,
+    blurRadius: Dp = 8.dp,
     specularBoost: Boolean = false,
-    refractStrength: Float = 15f,
+    refractStrength: Float = 24f,
+    magnify: Float = 1f,
     cornerRadiusHint: Dp = 999.dp,
     tintOverride: Color? = null,
     content: @Composable BoxScope.() -> Unit
@@ -240,9 +297,9 @@ fun LiquidGlassSurface(
     }
 
     val resolvedTint = tintOverride ?: if (isLightGlass) {
-        Color(0xFFFFFFFF).copy(alpha = 0.38f)
+        Color(0xFFFFFFFF).copy(alpha = 0.22f)
     } else {
-        Color(0xFF18181E).copy(alpha = 0.36f)
+        Color(0xFF16161C).copy(alpha = 0.28f)
     }
 
     val borderBrush = if (isLightGlass) {
@@ -303,7 +360,8 @@ fun LiquidGlassSurface(
                             cornerRadiusPx = cornerRadiusPx,
                             refractStrength = refractStrength,
                             boost = specularAlpha,
-                            isLight = isLightGlass
+                            isLight = isLightGlass,
+                            magnify = magnify
                         )
                     }
                 }
@@ -322,7 +380,7 @@ fun LiquidGlassSurface(
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .border(width = 0.65.dp, brush = borderBrush, shape = shape)
+                .border(width = 0.85.dp, brush = borderBrush, shape = shape)
         )
     }
 }
@@ -344,8 +402,9 @@ fun GlassCircleButton(
             .clickable(onClick = onClick),
         shape = CircleShape,
         isLightGlass = isLightGlass,
-        refractStrength = 12f,
-        tintOverride = if (isLightGlass) Color(0xFFFFFFFF).copy(alpha = 0.72f) else null
+        blurRadius = 7.dp,
+        refractStrength = 22f,
+        tintOverride = if (isLightGlass) Color(0xFFFFFFFF).copy(alpha = 0.34f) else null
     ) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Icon(
@@ -768,7 +827,12 @@ private fun MorphingTabCapsule(
                         animationSpec = if (pillDragging) MotionTokens.tabBarTrackingSpring() else MotionTokens.tabBarSettleSpring(),
                         label = "lensOffset"
                     )
-                    // _UILiquidLensView refractive oval bubble with velocity stretch
+                    // _UILiquidLensView luminous refractive Liquid Glass capsule with convex magnification on drag
+                    val lensShader = remember {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            runCatching { RuntimeShader(LiquidGlassShader.AGSL_SOURCE) }.getOrNull()
+                        } else null
+                    }
                     Box(
                         modifier = Modifier
                             .offset(x = capsuleOffset)
@@ -778,29 +842,53 @@ private fun MorphingTabCapsule(
                             .graphicsLayer {
                                 scaleX = lensScaleX
                                 scaleY = lensScaleY
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    lensShader != null &&
+                                    size.width > 2f &&
+                                    size.height > 2f
+                                ) {
+                                    renderEffect = LiquidGlassShader.createEffect(
+                                        shader = lensShader,
+                                        widthPx = size.width,
+                                        heightPx = size.height,
+                                        cornerRadiusPx = size.height * 0.5f,
+                                        refractStrength = if (pillDragging) 30f else 18f,
+                                        boost = if (pillDragging) 1f else 0.35f,
+                                        isLight = isLightGlass,
+                                        magnify = if (pillDragging) 1.12f else 1.03f
+                                    )
+                                }
                             }
+                            .shadow(
+                                elevation = if (pillDragging) 10.dp else 4.dp,
+                                shape = LayoutTokens.TabLensShape,
+                                ambientColor = Color.Black.copy(alpha = if (isLightGlass) 0.08f else 0.24f),
+                                spotColor = Color.Black.copy(alpha = if (isLightGlass) 0.12f else 0.30f)
+                            )
                             .clip(LayoutTokens.TabLensShape)
                             .background(
                                 Brush.verticalGradient(
                                     if (isLightGlass) listOf(
-                                        Color.Black.copy(alpha = if (pillDragging) 0.09f else 0.055f),
-                                        Color.Black.copy(alpha = if (pillDragging) 0.13f else 0.085f)
+                                        Color.White.copy(alpha = if (pillDragging) 0.84f else 0.74f),
+                                        Color(0xFFF6F6FA).copy(alpha = if (pillDragging) 0.62f else 0.52f),
+                                        Color.White.copy(alpha = if (pillDragging) 0.78f else 0.66f)
                                     ) else listOf(
-                                        Color.White.copy(alpha = if (pillDragging) 0.34f else 0.22f),
-                                        Color.White.copy(alpha = if (pillDragging) 0.14f else 0.10f),
-                                        Color.White.copy(alpha = if (pillDragging) 0.24f else 0.16f)
+                                        Color.White.copy(alpha = if (pillDragging) 0.34f else 0.24f),
+                                        Color.White.copy(alpha = if (pillDragging) 0.16f else 0.11f),
+                                        Color.White.copy(alpha = if (pillDragging) 0.28f else 0.18f)
                                     )
                                 )
                             )
                             .border(
-                                width = 0.75.dp,
+                                width = 0.9.dp,
                                 brush = Brush.verticalGradient(
                                     if (isLightGlass) listOf(
-                                        Color.White.copy(alpha = 0.94f),
-                                        Color.Black.copy(alpha = 0.07f)
+                                        Color.White.copy(alpha = 0.98f),
+                                        Color.White.copy(alpha = 0.55f),
+                                        Color.Black.copy(alpha = 0.06f)
                                     ) else listOf(
-                                        Color.White.copy(alpha = if (pillDragging) 0.78f else 0.48f),
-                                        Color.White.copy(alpha = 0.14f)
+                                        Color.White.copy(alpha = if (pillDragging) 0.85f else 0.58f),
+                                        Color.White.copy(alpha = 0.18f)
                                     )
                                 ),
                                 shape = LayoutTokens.TabLensShape
@@ -869,247 +957,471 @@ private fun MorphingTabCapsule(
 }
 
 /**
- * 1:1 iOS 26 Liquid Glass Context Menu (from 1000142486.png Charli xcx screenshot):
- * Features the interactive inflating circular Liquid Glass magnifying orb on the top quick-action row
- * (Add / Favorite / Share) + hairline-divided action rows below.
+ * 1:1 iOS 26 Anchored Morphing Liquid Glass Context Menu:
+ * - Dynamically anchored to the exact tapped button's screen bounds (flips above/below & left/right automatically)
+ * - Bouncy spring button-to-menu shape & scale morph from the exact anchor origin
+ * - Distinct contextual menus per surface (LIBRARY, ALBUM, TRACK, ARTIST, NOW_PLAYING)
+ * - Touch-only magnified 88dp Liquid Glass lens orb on quick actions (never permanently popped at rest!)
  */
+private data class ContextQuickAction(
+    val icon: ImageVector,
+    val label: String,
+    val onClick: () -> Unit
+)
+
+private data class ContextRowAction(
+    val icon: ImageVector,
+    val title: String,
+    val subtitle: String? = null,
+    val onClick: () -> Unit
+)
+
 @Composable
 fun LiquidGlassContextMenuOverlay(
     state: AppleMusicState,
     isLightGlass: Boolean
 ) {
-    val track = state.contextMenuTrack
-    val album = state.contextMenuAlbum
-    val visible = track != null || album != null
-    var highlightedQuickIdx by remember(track?.id, album?.id) { mutableIntStateOf(1) } // 1 = Favorite orb popped!
-    val ink = if (isLightGlass) Color(0xFF111114) else Color.White
-    val subtitleText = album?.title ?: track?.album ?: ""
-    val isFav = track?.let { state.favoriteTrackIds.contains(it.id) } ?: false
+    val liveRequest = state.contextMenuRequest ?: when {
+        state.contextMenuAlbum != null -> ContextMenuRequest(
+            kind = ContextMenuKind.ALBUM,
+            album = state.contextMenuAlbum
+        )
+        state.contextMenuTrack != null -> ContextMenuRequest(
+            kind = ContextMenuKind.TRACK,
+            track = state.contextMenuTrack
+        )
+        else -> null
+    }
+    val visible = liveRequest != null
+    var cachedRequest by remember { mutableStateOf<ContextMenuRequest?>(null) }
+    if (liveRequest != null) {
+        cachedRequest = liveRequest
+    }
+    val req = liveRequest ?: cachedRequest
 
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(MotionTokens.fastFadeSpring()),
-        exit = fadeOut(MotionTokens.fastFadeSpring())
+    val morphProgress = remember { Animatable(0f) }
+    LaunchedEffect(visible) {
+        if (visible) {
+            morphProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(dampingRatio = 0.64f, stiffness = 360f)
+            )
+        } else {
+            morphProgress.animateTo(
+                targetValue = 0f,
+                animationSpec = spring(dampingRatio = 0.88f, stiffness = 480f)
+            )
+            cachedRequest = null
+        }
+    }
+
+    if (req == null || (morphProgress.value <= 0.005f && !visible)) return
+
+    val p = morphProgress.value.coerceAtLeast(0f)
+    val ink = if (isLightGlass) Color(0xFF111114) else Color.White
+    val density = LocalDensity.current
+    val menuHaptic = LocalHapticFeedback.current
+
+    val track = req.track
+    val album = req.album
+    val artist = req.artist
+    val isFav = track?.let { state.favoriteTrackIds.contains(it.id) }
+        ?: album?.trackIds?.firstOrNull()?.let { state.favoriteTrackIds.contains(it) }
+        ?: false
+
+    val quickActions: List<ContextQuickAction> = when (req.kind) {
+        ContextMenuKind.LIBRARY -> emptyList()
+        ContextMenuKind.ARTIST -> listOf(
+            ContextQuickAction(
+                icon = if (isFav) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                label = "Favorite"
+            ) {
+                state.toggleFavorite(state.currentTrackId)
+                state.dismissContextMenu()
+            },
+            ContextQuickAction(Icons.Rounded.IosShare, "Share") {
+                state.toastMessage = "Shared ${artist?.name ?: "Artist"}"
+                state.dismissContextMenu()
+            },
+            ContextQuickAction(Icons.Rounded.Radio, "Station") {
+                state.toastMessage = "Starting ${artist?.name ?: "Artist"} Station"
+                state.dismissContextMenu()
+            }
+        )
+        ContextMenuKind.NOW_PLAYING -> listOf(
+            ContextQuickAction(
+                icon = if (isFav) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                label = "Favorite"
+            ) {
+                state.toggleFavorite((track ?: state.currentTrack).id)
+                state.dismissContextMenu()
+            },
+            ContextQuickAction(Icons.Rounded.IosShare, "Share") {
+                state.toastMessage = "Share link copied"
+                state.dismissContextMenu()
+            },
+            ContextQuickAction(Icons.Rounded.Lyrics, "Lyrics") {
+                state.npSubView = NowPlayingSubView.LYRICS
+                state.dismissContextMenu()
+            }
+        )
+        ContextMenuKind.ALBUM, ContextMenuKind.TRACK -> listOf(
+            ContextQuickAction(Icons.Rounded.AddCircle, "Add") {
+                state.toastMessage = "Added to Library"
+                state.dismissContextMenu()
+            },
+            ContextQuickAction(
+                icon = if (isFav) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                label = "Favorite"
+            ) {
+                val tid = track?.id ?: album?.trackIds?.firstOrNull() ?: state.currentTrackId
+                state.toggleFavorite(tid)
+                state.dismissContextMenu()
+            },
+            ContextQuickAction(Icons.Rounded.IosShare, "Share") {
+                state.toastMessage = "Share link copied"
+                state.dismissContextMenu()
+            }
+        )
+    }
+
+    val rowActions: List<ContextRowAction> = when (req.kind) {
+        ContextMenuKind.LIBRARY -> listOf(
+            ContextRowAction(Icons.Rounded.Edit, "Edit Sections") {
+                state.toastMessage = "Editing Library Sections"
+                state.dismissContextMenu()
+            },
+            ContextRowAction(Icons.Rounded.Sort, "Sort by Recently Added") {
+                state.toastMessage = "Sorted by Recently Added"
+                state.dismissContextMenu()
+            },
+            ContextRowAction(Icons.Rounded.GridView, "View as Grid") {
+                state.toastMessage = "Grid View Active"
+                state.dismissContextMenu()
+            },
+            ContextRowAction(Icons.Rounded.Download, "Download Library") {
+                state.toastMessage = "Downloading Library..."
+                state.dismissContextMenu()
+            },
+            ContextRowAction(
+                icon = if (state.darkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                title = if (state.darkTheme) "Switch to Light Mode" else "Switch to Dark Mode"
+            ) {
+                state.darkTheme = !state.darkTheme
+                state.dismissContextMenu()
+            }
+        )
+        ContextMenuKind.ALBUM -> listOf(
+            ContextRowAction(Icons.Rounded.PlaylistAdd, "Add to Playlist") {
+                state.toastMessage = "Added ${album?.title ?: "Album"} to Playlist"
+                state.dismissContextMenu()
+            },
+            ContextRowAction(Icons.Rounded.Download, "Download") {
+                state.toastMessage = "Downloading ${album?.title ?: "Album"}"
+                state.dismissContextMenu()
+            },
+            ContextRowAction(Icons.Rounded.PlaylistPlay, "Play Next") {
+                val t = album?.trackIds?.firstOrNull()?.let { AppleMusicCatalog.trackById(it) } ?: state.currentTrack
+                state.playNext(t)
+                state.dismissContextMenu()
+            },
+            ContextRowAction(Icons.Rounded.QueueMusic, "Play Last", album?.title) {
+                val t = album?.trackIds?.firstOrNull()?.let { AppleMusicCatalog.trackById(it) } ?: state.currentTrack
+                state.playAfter(t)
+                state.dismissContextMenu()
+            },
+            ContextRowAction(Icons.Rounded.Person, "Go to Artist", album?.artist) {
+                state.activeArtistId = AppleMusicCatalog.artists.first().id
+                state.dismissContextMenu()
+            },
+            ContextRowAction(Icons.Rounded.ThumbDownOffAlt, "Suggest Less") {
+                state.toastMessage = "We'll suggest less like this"
+                state.dismissContextMenu()
+            }
+        )
+        ContextMenuKind.ARTIST -> listOf(
+            ContextRowAction(Icons.Rounded.PlayArrow, "Play Top Songs") {
+                state.playTrack(AppleMusicCatalog.tracks.first())
+                state.dismissContextMenu()
+            },
+            ContextRowAction(Icons.Rounded.Shuffle, "Shuffle Artist") {
+                state.shuffleEnabled = true
+                state.playTrack(AppleMusicCatalog.tracks.random())
+                state.dismissContextMenu()
+            },
+            ContextRowAction(Icons.Rounded.ConfirmationNumber, "View Concerts") {
+                state.toastMessage = "No upcoming concerts nearby"
+                state.dismissContextMenu()
+            },
+            ContextRowAction(Icons.Rounded.ThumbDownOffAlt, "Suggest Less") {
+                state.toastMessage = "We'll suggest less like this"
+                state.dismissContextMenu()
+            }
+        )
+        ContextMenuKind.NOW_PLAYING -> {
+            val t = track ?: state.currentTrack
+            listOf(
+                ContextRowAction(Icons.Rounded.PlaylistAdd, "Add to Playlist") {
+                    state.toastMessage = "Added ${t.title} to Playlist"
+                    state.dismissContextMenu()
+                },
+                ContextRowAction(Icons.Rounded.Album, "Go to Album", t.album) {
+                    state.nowPlayingExpanded = false
+                    state.activeAlbumId = AppleMusicCatalog.albums.firstOrNull { it.title == t.album }?.id ?: "a1"
+                    state.dismissContextMenu()
+                },
+                ContextRowAction(Icons.Rounded.Person, "Go to Artist", t.artist) {
+                    state.nowPlayingExpanded = false
+                    state.activeArtistId = AppleMusicCatalog.artists.first().id
+                    state.dismissContextMenu()
+                },
+                ContextRowAction(Icons.Rounded.Radio, "Create Station") {
+                    state.toastMessage = "Created station from ${t.title}"
+                    state.dismissContextMenu()
+                },
+                ContextRowAction(Icons.Rounded.GraphicEq, "Audio Quality", "Lossless · 24-bit/48 kHz ALAC") {
+                    state.toastMessage = "Lossless Audio Enabled"
+                    state.dismissContextMenu()
+                }
+            )
+        }
+        ContextMenuKind.TRACK -> {
+            val t = track ?: state.currentTrack
+            listOf(
+                ContextRowAction(Icons.Rounded.PlaylistAdd, "Add to Playlist") {
+                    state.toastMessage = "Added to Playlist"
+                    state.dismissContextMenu()
+                },
+                ContextRowAction(Icons.Rounded.PlaylistPlay, "Play Next") {
+                    state.playNext(t)
+                    state.dismissContextMenu()
+                },
+                ContextRowAction(Icons.Rounded.QueueMusic, "Play After", t.album) {
+                    state.playAfter(t)
+                    state.dismissContextMenu()
+                },
+                ContextRowAction(Icons.Rounded.Radio, "Create Station") {
+                    state.toastMessage = "Starting Station..."
+                    state.dismissContextMenu()
+                },
+                ContextRowAction(Icons.Rounded.Album, "Go to Album", t.album) {
+                    state.activeAlbumId = AppleMusicCatalog.albums.firstOrNull { it.title == t.album }?.id ?: "a1"
+                    state.dismissContextMenu()
+                },
+                ContextRowAction(Icons.Rounded.ThumbDownOffAlt, "Suggest Less") {
+                    state.toastMessage = "We'll suggest less like this"
+                    state.dismissContextMenu()
+                }
+            )
+        }
+    }
+
+    // Touch-only magnifying orb state — null at rest so NO giant circle is permanently stuck open!
+    var activeQuickIdx by remember(req) { mutableStateOf<Int?>(null) }
+    var lastOrbIdx by remember(req) { mutableIntStateOf(1) }
+    if (activeQuickIdx != null) lastOrbIdx = activeQuickIdx!!
+    val orbScale by animateFloatAsState(
+        targetValue = if (activeQuickIdx != null) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 420f),
+        label = "quickOrbScale"
+    )
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = (if (isLightGlass) 0.06f else 0.34f) * p.coerceIn(0f, 1f)))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) { state.dismissContextMenu() }
     ) {
+        val screenW = with(density) { maxWidth.toPx() }
+        val screenH = with(density) { maxHeight.toPx() }
+        val menuWidthDp = 258.dp
+        val menuWidthPx = with(density) { menuWidthDp.toPx() }
+        val marginPx = with(density) { 14.dp.toPx() }
+        val topSafePx = with(density) { 52.dp.toPx() }
+        val bottomSafePx = with(density) { 42.dp.toPx() }
+
+        val estHeightDp = (if (quickActions.isNotEmpty()) 84 else 8) + rowActions.size * 50 + 16
+        val estHeightPx = with(density) { estHeightDp.dp.toPx() }
+
+        val anchorX = req.anchorX ?: (screenW - marginPx - with(density) { 24.dp.toPx() })
+        val anchorY = req.anchorY ?: (topSafePx + with(density) { 24.dp.toPx() })
+
+        // Align menu right-to-anchor if tapped on right half, left-to-anchor if tapped on left half
+        val rawX = if (anchorX > screenW * 0.45f) {
+            anchorX - menuWidthPx + with(density) { 18.dp.toPx() }
+        } else {
+            anchorX - with(density) { 18.dp.toPx() }
+        }
+        val menuX = rawX.coerceIn(marginPx, (screenW - menuWidthPx - marginPx).coerceAtLeast(marginPx))
+
+        // Open below anchor if in upper half, flip smoothly above anchor if in lower half
+        val openAbove = anchorY > screenH * 0.54f
+        val rawY = if (openAbove) {
+            anchorY - estHeightPx - with(density) { 10.dp.toPx() }
+        } else {
+            anchorY + with(density) { 10.dp.toPx() }
+        }
+        val menuY = rawY.coerceIn(topSafePx, (screenH - estHeightPx - bottomSafePx).coerceAtLeast(topSafePx))
+
+        // Exact TransformOrigin pointing at the tapped button for true button-to-menu spring morph
+        val pivotX = ((anchorX - menuX) / menuWidthPx).coerceIn(0.08f, 0.92f)
+        val pivotY = ((anchorY - menuY) / estHeightPx).coerceIn(0.04f, 0.96f)
+
+        val morphScale = 0.18f + 0.82f * p
+        val morphCorner = lerp(120.dp, 28.dp, p.coerceIn(0f, 1f))
+        val contentAlpha = ((p - 0.12f) / 0.65f).coerceIn(0f, 1f)
+
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = if (isLightGlass) 0.04f else 0.30f))
+                .offset { IntOffset(menuX.roundToInt(), menuY.roundToInt()) }
+                .width(menuWidthDp)
+                .graphicsLayer {
+                    scaleX = morphScale
+                    scaleY = morphScale
+                    alpha = p.coerceIn(0f, 1f)
+                    transformOrigin = TransformOrigin(pivotX, pivotY)
+                }
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
-                ) {
-                    state.contextMenuTrack = null
-                    state.contextMenuAlbum = null
-                }
+                ) {}
         ) {
-            AnimatedVisibility(
-                visible = visible,
-                enter = scaleIn(
-                    initialScale = 0.72f,
-                    transformOrigin = TransformOrigin(0.85f, 0.08f),
-                    animationSpec = MotionTokens.glassBackdropSpring()
-                ) + fadeIn(MotionTokens.fastFadeSpring()),
-                exit = scaleOut(
-                    targetScale = 0.78f,
-                    transformOrigin = TransformOrigin(0.85f, 0.08f),
-                    animationSpec = MotionTokens.nowPlayingSpring()
-                ) + fadeOut(MotionTokens.fastFadeSpring()),
+            // Main morphing Liquid Glass card
+            LiquidGlassSurface(
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .padding(top = 18.dp, end = 18.dp)
+                    .fillMaxWidth()
+                    .padding(top = if (quickActions.isNotEmpty()) 10.dp else 0.dp),
+                shape = RoundedCornerShape(morphCorner),
+                cornerRadiusHint = morphCorner,
+                isLightGlass = isLightGlass,
+                blurRadius = 11.dp,
+                refractStrength = 26f,
+                tintOverride = if (isLightGlass) Color(0xFFF6F6FA).copy(alpha = 0.62f)
+                else Color(0xFF1A1A22).copy(alpha = 0.58f)
             ) {
-                val menuWidth = 258.dp
-                Box(
+                Column(
                     modifier = Modifier
-                        .width(menuWidth)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) {}
+                        .fillMaxWidth()
+                        .graphicsLayer { alpha = contentAlpha }
                 ) {
-                    // Main rounded-28dp Liquid Glass card
-                    LiquidGlassSurface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 10.dp),
-                        shape = RoundedCornerShape(28.dp),
-                        cornerRadiusHint = 28.dp,
-                        isLightGlass = isLightGlass,
-                        blurRadius = 26.dp,
-                        refractStrength = 18f,
-                        tintOverride = if (isLightGlass) Color(0xFFF4F4F7).copy(alpha = 0.74f)
-                        else Color(0xFF1C1C22).copy(alpha = 0.68f)
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            // Top 3-item quick action bar (Add | Favorite | Share) with live orb drag
-                            val menuHaptic = LocalHapticFeedback.current
-                            var quickRowWidthPx by remember { mutableFloatStateOf(1f) }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(74.dp)
-                                    .padding(horizontal = 8.dp)
-                                    .onSizeChanged { quickRowWidthPx = it.width.toFloat().coerceAtLeast(1f) }
-                                    .pointerInput(Unit) {
-                                        detectHorizontalDragGestures { change, _ ->
-                                            val idx = ((change.position.x / quickRowWidthPx) * 3f).toInt().coerceIn(0, 2)
-                                            if (idx != highlightedQuickIdx) {
-                                                highlightedQuickIdx = idx
+                    if (quickActions.isNotEmpty()) {
+                        var quickRowWidthPx by remember { mutableFloatStateOf(1f) }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(74.dp)
+                                .padding(horizontal = 8.dp)
+                                .onSizeChanged { quickRowWidthPx = it.width.toFloat().coerceAtLeast(1f) }
+                                .pointerInput(quickActions) {
+                                    awaitEachGesture {
+                                        val down = awaitFirstDown(requireUnconsumed = false)
+                                        var currentIdx = ((down.position.x / quickRowWidthPx) * quickActions.size)
+                                            .toInt()
+                                            .coerceIn(0, quickActions.lastIndex)
+                                        activeQuickIdx = currentIdx
+                                        menuHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+
+                                        while (true) {
+                                            val event = awaitPointerEvent()
+                                            val change = event.changes.firstOrNull() ?: break
+                                            if (!change.pressed) {
+                                                // Finger released: trigger hovered quick action if still inside vertical band
+                                                if (change.position.y in -40f..(size.height + 40f)) {
+                                                    quickActions[currentIdx].onClick()
+                                                }
+                                                activeQuickIdx = null
+                                                break
+                                            }
+                                            val nextIdx = ((change.position.x / quickRowWidthPx) * quickActions.size)
+                                                .toInt()
+                                                .coerceIn(0, quickActions.lastIndex)
+                                            if (nextIdx != currentIdx) {
+                                                currentIdx = nextIdx
+                                                activeQuickIdx = nextIdx
                                                 menuHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             }
                                         }
-                                    },
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceEvenly
-                            ) {
-                                val quickItems = listOf(
-                                    Triple(Icons.Rounded.AddCircle, "Add") {
-                                        state.toastMessage = "Added to Library"
-                                        state.contextMenuTrack = null
-                                        state.contextMenuAlbum = null
-                                    },
-                                    Triple(
-                                        if (isFav) Icons.Rounded.Star else Icons.Rounded.StarOutline,
-                                        "Favorite"
-                                    ) {
-                                        val tid = track?.id ?: album?.trackIds?.firstOrNull() ?: state.currentTrackId
-                                        state.toggleFavorite(tid)
-                                        state.contextMenuTrack = null
-                                        state.contextMenuAlbum = null
-                                    },
-                                    Triple(Icons.Rounded.IosShare, "Share") {
-                                        state.toastMessage = "Share link copied"
-                                        state.contextMenuTrack = null
-                                        state.contextMenuAlbum = null
                                     }
-                                )
-                                quickItems.forEachIndexed { idx, (icon, label, action) ->
-                                    val isPopped = idx == highlightedQuickIdx
-                                    Column(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .fillMaxHeight()
-                                            .clickable {
-                                                highlightedQuickIdx = idx
-                                                action()
-                                            },
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center
-                                    ) {
-                                        if (!isPopped) {
-                                            Icon(icon, contentDescription = label, tint = ink, modifier = Modifier.size(22.dp))
-                                            Spacer(Modifier.height(4.dp))
-                                            Text(label, color = ink, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                                        }
-                                    }
-                                }
-                            }
-
-                            HorizontalDivider(color = ink.copy(alpha = 0.10f), thickness = 0.6.dp)
-
-                            ContextMenuRow(
-                                icon = Icons.Rounded.PlaylistAdd,
-                                title = "Add to Playlist",
-                                ink = ink
-                            ) {
-                                state.toastMessage = "Added to Playlist"
-                                state.contextMenuTrack = null
-                                state.contextMenuAlbum = null
-                            }
-                            HorizontalDivider(color = ink.copy(alpha = 0.10f), thickness = 0.6.dp)
-
-                            ContextMenuRow(
-                                icon = Icons.Rounded.PlaylistPlay,
-                                title = "Play Next",
-                                ink = ink
-                            ) {
-                                val t = track ?: album?.trackIds?.firstOrNull()?.let { AppleMusicCatalog.trackById(it) } ?: state.currentTrack
-                                state.playNext(t)
-                                state.contextMenuTrack = null
-                                state.contextMenuAlbum = null
-                            }
-                            HorizontalDivider(color = ink.copy(alpha = 0.10f), thickness = 0.6.dp)
-
-                            ContextMenuRow(
-                                icon = Icons.Rounded.QueueMusic,
-                                title = "Play After",
-                                subtitle = subtitleText,
-                                ink = ink
-                            ) {
-                                val t = track ?: album?.trackIds?.firstOrNull()?.let { AppleMusicCatalog.trackById(it) } ?: state.currentTrack
-                                state.playAfter(t)
-                                state.contextMenuTrack = null
-                                state.contextMenuAlbum = null
-                            }
-                            HorizontalDivider(color = ink.copy(alpha = 0.10f), thickness = 0.6.dp)
-
-                            ContextMenuRow(
-                                icon = Icons.Rounded.ThumbDownOffAlt,
-                                title = "Suggest Less",
-                                ink = ink
-                            ) {
-                                state.toastMessage = "We'll suggest less like this"
-                                state.contextMenuTrack = null
-                                state.contextMenuAlbum = null
-                            }
-                        }
-                    }
-
-                    // Inflated circular Liquid Glass magnifying orb floating above the selected quick action (1000142486.png)
-                    val orbX by animateDpAsState(
-                        targetValue = when (highlightedQuickIdx) {
-                            0 -> 8.dp
-                            1 -> (menuWidth - 88.dp) / 2f
-                            else -> menuWidth - 96.dp
-                        },
-                        animationSpec = MotionTokens.glassPulseSpring(),
-                        label = "quickOrbX"
-                    )
-                    val orbIcon = when (highlightedQuickIdx) {
-                        0 -> Icons.Rounded.AddCircle
-                        1 -> Icons.Rounded.Star
-                        else -> Icons.Rounded.IosShare
-                    }
-                    val orbLabel = when (highlightedQuickIdx) {
-                        0 -> "Add"
-                        1 -> "Favorite"
-                        else -> "Share"
-                    }
-                    LiquidGlassSurface(
-                        modifier = Modifier
-                            .offset(x = orbX, y = 0.dp)
-                            .size(88.dp)
-                            .iosPressScale(0.92f)
-                            .clickable {
-                                when (highlightedQuickIdx) {
-                                    0 -> state.toastMessage = "Added to Library"
-                                    1 -> {
-                                        val tid = track?.id ?: album?.trackIds?.firstOrNull() ?: state.currentTrackId
-                                        state.toggleFavorite(tid)
-                                    }
-                                    else -> state.toastMessage = "Share link copied"
-                                }
-                                state.contextMenuTrack = null
-                                state.contextMenuAlbum = null
-                            },
-                        shape = CircleShape,
-                        isLightGlass = isLightGlass,
-                        specularBoost = true,
-                        refractStrength = 20f,
-                        tintOverride = if (isLightGlass) Color(0xFFFFFFFF).copy(alpha = 0.86f)
-                        else Color(0xFF282832).copy(alpha = 0.78f)
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxSize(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceEvenly
                         ) {
-                            Icon(orbIcon, contentDescription = orbLabel, tint = ink, modifier = Modifier.size(28.dp))
-                            Spacer(Modifier.height(4.dp))
-                            Text(orbLabel, color = ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            quickActions.forEachIndexed { idx, qa ->
+                                val isHiddenUnderOrb = activeQuickIdx == idx && orbScale > 0.35f
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .graphicsLayer { alpha = if (isHiddenUnderOrb) 0f else 1f },
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(qa.icon, contentDescription = qa.label, tint = ink, modifier = Modifier.size(22.dp))
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(qa.label, color = ink, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                }
+                            }
                         }
+                        HorizontalDivider(color = ink.copy(alpha = 0.10f), thickness = 0.6.dp)
+                    }
+
+                    rowActions.forEachIndexed { idx, row ->
+                        ContextMenuRow(
+                            icon = row.icon,
+                            title = row.title,
+                            subtitle = row.subtitle,
+                            ink = ink,
+                            onClick = row.onClick
+                        )
+                        if (idx < rowActions.lastIndex) {
+                            HorizontalDivider(color = ink.copy(alpha = 0.09f), thickness = 0.6.dp)
+                        }
+                    }
+                }
+            }
+
+            // Touch-only inflated 88dp circular Liquid Glass magnifying orb (ONLY visible while pressing/dragging quick row)
+            if (quickActions.isNotEmpty() && orbScale > 0.02f) {
+                val safeIdx = lastOrbIdx.coerceIn(0, quickActions.lastIndex)
+                val orbX by animateDpAsState(
+                    targetValue = when (safeIdx) {
+                        0 -> 8.dp
+                        1 -> (menuWidthDp - 88.dp) / 2f
+                        else -> menuWidthDp - 96.dp
+                    },
+                    animationSpec = MotionTokens.tabBarTrackingSpring(),
+                    label = "quickOrbX"
+                )
+                val qa = quickActions[safeIdx]
+                LiquidGlassSurface(
+                    modifier = Modifier
+                        .offset(x = orbX, y = 0.dp)
+                        .size(88.dp)
+                        .graphicsLayer {
+                            scaleX = 0.55f + 0.45f * orbScale
+                            scaleY = 0.55f + 0.45f * orbScale
+                            alpha = orbScale.coerceIn(0f, 1f)
+                        },
+                    shape = CircleShape,
+                    isLightGlass = isLightGlass,
+                    blurRadius = 6.dp,
+                    specularBoost = true,
+                    refractStrength = 30f,
+                    magnify = 1.14f,
+                    tintOverride = if (isLightGlass) Color(0xFFFFFFFF).copy(alpha = 0.72f)
+                    else Color(0xFF282834).copy(alpha = 0.68f)
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(qa.icon, contentDescription = qa.label, tint = ink, modifier = Modifier.size(28.dp))
+                        Spacer(Modifier.height(4.dp))
+                        Text(qa.label, color = ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                     }
                 }
             }
@@ -1128,15 +1440,16 @@ private fun ContextMenuRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .iosPressScale(0.97f)
             .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 14.dp),
+            .padding(horizontal = 18.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             imageVector = icon,
             contentDescription = title,
             tint = ink,
-            modifier = Modifier.size(21.dp)
+            modifier = Modifier.size(20.dp)
         )
         Spacer(Modifier.width(14.dp))
         Column {
@@ -1144,7 +1457,8 @@ private fun ContextMenuRow(
                 text = title,
                 color = ink,
                 fontSize = 16.sp,
-                fontWeight = FontWeight.Normal
+                fontWeight = FontWeight.Normal,
+                letterSpacing = (-0.2).sp
             )
             if (!subtitle.isNullOrBlank()) {
                 Text(
