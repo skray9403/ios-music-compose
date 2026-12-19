@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.sp
 import com.skray9403.iosmusic.data.AlbumItem
 import com.skray9403.iosmusic.data.AppleMusicCatalog
 import com.skray9403.iosmusic.data.AppleMusicState
+import com.skray9403.iosmusic.data.NowPlayingSubView
 import com.skray9403.iosmusic.data.ArtistItem
 import com.skray9403.iosmusic.data.Track
 import com.skray9403.iosmusic.ui.theme.LayoutTokens
