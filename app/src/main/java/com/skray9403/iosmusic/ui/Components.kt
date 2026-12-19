@@ -76,6 +76,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -101,15 +104,18 @@ fun SwipeableTrackRow(
     onQueueNext: () -> Unit,
     onQueueLater: () -> Unit,
     onToggleLike: () -> Unit,
-    onMoreClick: () -> Unit,
+    onMoreClick: (Float) -> Unit,
     trackNumber: Int? = null,
     transparentBackdrop: Boolean = false,
     showArtwork: Boolean = true,
+    inkColor: Color = Color.White,
+    surfaceColor: Color = Color(0xFF0E0E12),
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val offsetX = remember { Animatable(0f) }
+    var moreAnchorY by remember { mutableFloatStateOf(380f) }
 
     val maxRight = 240f
     val maxLeft = if (appMode == AppMode.APPLE_MUSIC) -200f else 0f
@@ -121,7 +127,6 @@ fun SwipeableTrackRow(
                 .padding(horizontal = if (transparentBackdrop) 0.dp else 12.dp, vertical = if (transparentBackdrop) 0.dp else 2.dp)
                 .clip(if (transparentBackdrop) RoundedCornerShape(0.dp) else RoundedCornerShape(12.dp))
         ) {
-            // Underlay swipe action indicator
             if (offsetX.value > 8f) {
                 val isDeep = offsetX.value > 150f && appMode == AppMode.APPLE_MUSIC
                 val bg = when {
@@ -132,7 +137,7 @@ fun SwipeableTrackRow(
                 val label = when {
                     appMode == AppMode.SPOTIFY -> "Add to Queue"
                     isDeep -> "Play Next"
-                    else -> "Play Later"
+                    else -> "Play After"
                 }
                 Row(
                     modifier = Modifier
@@ -181,11 +186,10 @@ fun SwipeableTrackRow(
                 }
             }
 
-            // Foreground track row
             val rowBg = when {
-                transparentBackdrop -> if (isCurrent) Color.White.copy(alpha = 0.12f) else Color.Transparent
-                isCurrent -> Color.White.copy(alpha = 0.08f)
-                else -> Color(0xFF0E0E12)
+                transparentBackdrop -> if (isCurrent) inkColor.copy(alpha = 0.12f) else Color.Transparent
+                isCurrent -> inkColor.copy(alpha = 0.08f)
+                else -> surfaceColor
             }
             Row(
                 modifier = Modifier
@@ -215,10 +219,7 @@ fun SwipeableTrackRow(
                                     onToggleLike()
                                 }
                                 scope.launch {
-                                    offsetX.animateTo(
-                                        0f,
-                                        spring(dampingRatio = 0.74f, stiffness = 900f)
-                                    )
+                                    offsetX.animateTo(0f, spring(dampingRatio = 0.74f, stiffness = 900f))
                                 }
                             },
                             onDragCancel = {
@@ -235,7 +236,7 @@ fun SwipeableTrackRow(
                 if (trackNumber != null) {
                     Text(
                         text = "$trackNumber",
-                        color = if (isCurrent) Color.White else Color.White.copy(alpha = 0.65f),
+                        color = if (isCurrent) inkColor else inkColor.copy(alpha = 0.65f),
                         fontSize = 15.sp,
                         fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
                         modifier = Modifier.width(26.dp)
@@ -258,7 +259,7 @@ fun SwipeableTrackRow(
                             text = track.title,
                             color = if (isCurrent && !transparentBackdrop) accentColor
                             else if (isCurrent && appMode == AppMode.SPOTIFY) Color(0xFF1ED760)
-                            else Color.White,
+                            else inkColor,
                             fontSize = 15.sp,
                             fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 1,
@@ -270,10 +271,10 @@ fun SwipeableTrackRow(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(3.dp))
-                                    .background(Color.White.copy(alpha = 0.22f))
+                                    .background(inkColor.copy(alpha = 0.18f))
                                     .padding(horizontal = 4.dp, vertical = 1.dp)
                             ) {
-                                Text("E", color = Color.White.copy(alpha = 0.9f), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                Text("E", color = inkColor.copy(alpha = 0.88f), fontSize = 9.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -281,7 +282,7 @@ fun SwipeableTrackRow(
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = if (transparentBackdrop) track.artist else "${track.artist} · ${track.album}",
-                            color = Color.White.copy(alpha = 0.66f),
+                            color = inkColor.copy(alpha = 0.64f),
                             fontSize = 12.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -298,11 +299,18 @@ fun SwipeableTrackRow(
                             .size(16.dp)
                     )
                 }
-                IconButton(onClick = onMoreClick, modifier = Modifier.size(34.dp)) {
+                IconButton(
+                    onClick = { onMoreClick(moreAnchorY) },
+                    modifier = Modifier
+                        .size(34.dp)
+                        .onGloballyPositioned { coords ->
+                            moreAnchorY = coords.positionInRoot().y
+                        }
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.MoreHoriz,
                         contentDescription = "More",
-                        tint = Color.White.copy(alpha = 0.78f),
+                        tint = inkColor.copy(alpha = 0.78f),
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -310,7 +318,7 @@ fun SwipeableTrackRow(
         }
         if (transparentBackdrop && appMode == AppMode.APPLE_MUSIC) {
             HorizontalDivider(
-                color = Color.White.copy(alpha = 0.14f),
+                color = inkColor.copy(alpha = 0.14f),
                 thickness = 0.6.dp,
                 modifier = Modifier.padding(start = 44.dp, end = 18.dp)
             )
@@ -323,6 +331,8 @@ fun SwipeableMiniPlayer(
     state: MusicPlayerState,
     onExpand: () -> Unit,
     compactPill: Boolean = false,
+    isLightGlass: Boolean = false,
+    adaptiveColor: Color? = null,
     modifier: Modifier = Modifier
 ) {
     val track = state.currentTrack
@@ -339,9 +349,21 @@ fun SwipeableMiniPlayer(
         isApple -> RoundedCornerShape(22.dp)
         else -> RoundedCornerShape(10.dp)
     }
-    val bgTint = if (isApple) {
-        androidx.compose.ui.graphics.lerp(Color(0xFF1E1E26), track.secondaryColor, 0.44f).copy(alpha = 0.78f)
-    } else track.miniTint
+    val ink = if (isApple && isLightGlass) Color(0xFF111114) else Color.White
+    val bgTint = when {
+        isApple && isLightGlass -> Color(0xFFF6F6FA).copy(alpha = 0.88f)
+        isApple -> androidx.compose.ui.graphics.lerp(
+            Color(0xFF1E1E26),
+            adaptiveColor ?: track.secondaryColor,
+            0.44f
+        ).copy(alpha = 0.78f)
+        else -> track.miniTint
+    }
+    val borderBrush = if (isApple && isLightGlass) {
+        Brush.verticalGradient(listOf(Color.White, Color.Black.copy(alpha = 0.10f)))
+    } else {
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = if (isApple) 0.30f else 0.12f), Color.White.copy(alpha = 0.08f)))
+    }
 
     Box(
         modifier = modifier
@@ -352,13 +374,7 @@ fun SwipeableMiniPlayer(
             .iosPressScale(0.98f)
             .clip(shape)
             .background(bgTint)
-            .border(
-                width = 1.dp,
-                brush = Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = if (isApple) 0.28f else 0.12f), Color.White.copy(alpha = 0.06f))
-                ),
-                shape = shape
-            )
+            .border(width = 1.dp, brush = borderBrush, shape = shape)
             .pointerInput(track.id) {
                 detectDragGestures(
                     onDrag = { _, dragAmount ->
@@ -400,7 +416,7 @@ fun SwipeableMiniPlayer(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = if (compactPill) 10.dp else 10.dp, vertical = if (compactPill) 7.dp else 8.dp),
+                    .padding(horizontal = 10.dp, vertical = if (compactPill) 7.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 ProceduralAlbumArt(
@@ -415,7 +431,7 @@ fun SwipeableMiniPlayer(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = track.title,
-                        color = Color.White,
+                        color = ink,
                         fontSize = if (compactPill) 13.sp else 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -423,7 +439,7 @@ fun SwipeableMiniPlayer(
                     )
                     Text(
                         text = track.artist,
-                        color = Color.White.copy(alpha = 0.68f),
+                        color = ink.copy(alpha = 0.66f),
                         fontSize = if (compactPill) 11.sp else 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -437,7 +453,7 @@ fun SwipeableMiniPlayer(
                         Icon(
                             imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = "Play/Pause",
-                            tint = Color.White,
+                            tint = ink,
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -449,7 +465,7 @@ fun SwipeableMiniPlayer(
                             Icon(
                                 imageVector = Icons.Rounded.FastForward,
                                 contentDescription = "Next",
-                                tint = Color.White,
+                                tint = ink,
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -502,18 +518,19 @@ fun AppleCollapsedBottomChrome(
     state: MusicPlayerState,
     accentColor: Color,
     adaptiveColor: Color = state.currentTrack.secondaryColor,
+    isLightGlass: Boolean = false,
     onExpandNowPlaying: () -> Unit,
     onTapTabOrb: () -> Unit,
     onTapSearchOrb: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // 1:1 iOS 26.4 / iOS 27 single-row collapsed bottom chrome: [Active Tab Orb] [Mini-Player Pill] [Search Orb]
     val activeIcon = when (state.activeTab) {
         "new" -> Icons.Rounded.GridView
         "radio" -> Icons.Rounded.Radio
         "library" -> Icons.Rounded.LibraryMusic
         else -> Icons.Rounded.Home
     }
+    val ink = if (isLightGlass) Color(0xFF111114) else Color.White
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -529,10 +546,11 @@ fun AppleCollapsedBottomChrome(
                 .clickable { onTapTabOrb() },
             shape = CircleShape,
             tint = Color(0xFF1A1A22).copy(alpha = 0.78f),
-            adaptiveColor = adaptiveColor
+            adaptiveColor = adaptiveColor,
+            isLightGlass = isLightGlass
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Icon(activeIcon, contentDescription = "Tabs", tint = Color.White, modifier = Modifier.size(22.dp))
+                Icon(activeIcon, contentDescription = "Tabs", tint = ink, modifier = Modifier.size(22.dp))
             }
         }
 
@@ -540,6 +558,8 @@ fun AppleCollapsedBottomChrome(
             state = state,
             onExpand = onExpandNowPlaying,
             compactPill = true,
+            isLightGlass = isLightGlass,
+            adaptiveColor = adaptiveColor,
             modifier = Modifier.weight(1f)
         )
 
@@ -550,10 +570,11 @@ fun AppleCollapsedBottomChrome(
                 .clickable { onTapSearchOrb() },
             shape = CircleShape,
             tint = if (state.activeTab == "search") accentColor.copy(alpha = 0.3f) else Color(0xFF1A1A22).copy(alpha = 0.78f),
-            adaptiveColor = adaptiveColor
+            adaptiveColor = adaptiveColor,
+            isLightGlass = isLightGlass
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Search, contentDescription = "Search", tint = Color.White, modifier = Modifier.size(22.dp))
+                Icon(Icons.Rounded.Search, contentDescription = "Search", tint = ink, modifier = Modifier.size(22.dp))
             }
         }
     }
@@ -564,6 +585,7 @@ fun AppleLiquidGlassBottomBar(
     activeTab: String,
     accentColor: Color,
     adaptiveColor: Color? = null,
+    isLightGlass: Boolean = false,
     onSelectTab: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -575,6 +597,7 @@ fun AppleLiquidGlassBottomBar(
     )
     val selectedIndex = tabs.indexOfFirst { it.id == activeTab }
     val searchActive = activeTab == "search"
+    val inactiveInk = if (isLightGlass) Color(0xFF111114).copy(alpha = 0.72f) else Color.White.copy(alpha = 0.72f)
 
     Row(
         modifier = modifier
@@ -584,14 +607,14 @@ fun AppleLiquidGlassBottomBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // 4-tab floating Liquid Glass pill with spring-gliding active glass capsule
         LiquidGlassSurface(
             modifier = Modifier
                 .weight(1f)
                 .height(60.dp),
             shape = RoundedCornerShape(999.dp),
             tint = Color(0xFF1A1A22).copy(alpha = 0.80f),
-            adaptiveColor = adaptiveColor
+            adaptiveColor = adaptiveColor,
+            isLightGlass = isLightGlass
         ) {
             BoxWithConstraints(
                 modifier = Modifier
@@ -612,13 +635,12 @@ fun AppleLiquidGlassBottomBar(
                             .fillMaxHeight()
                             .clip(RoundedCornerShape(999.dp))
                             .background(
-                                Brush.verticalGradient(
-                                    listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.11f))
-                                )
+                                if (isLightGlass) Color.Black.copy(alpha = 0.08f)
+                                else Color.White.copy(alpha = 0.18f)
                             )
                             .border(
                                 0.8.dp,
-                                Color.White.copy(alpha = 0.22f),
+                                if (isLightGlass) Color.White.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.24f),
                                 RoundedCornerShape(999.dp)
                             )
                     )
@@ -628,7 +650,7 @@ fun AppleLiquidGlassBottomBar(
                     tabs.forEach { tab ->
                         val active = tab.id == activeTab
                         val tint by animateColorAsState(
-                            targetValue = if (active) accentColor else Color.White.copy(alpha = 0.72f),
+                            targetValue = if (active) accentColor else inactiveInk,
                             label = "tabTint"
                         )
                         Column(
@@ -650,7 +672,6 @@ fun AppleLiquidGlassBottomBar(
             }
         }
 
-        // Detached circular Search Liquid Glass orb
         LiquidGlassSurface(
             modifier = Modifier
                 .size(58.dp)
@@ -658,13 +679,14 @@ fun AppleLiquidGlassBottomBar(
                 .clickable { onSelectTab("search") },
             shape = CircleShape,
             tint = if (searchActive) accentColor.copy(alpha = 0.3f) else Color(0xFF1A1A22).copy(alpha = 0.80f),
-            adaptiveColor = adaptiveColor
+            adaptiveColor = adaptiveColor,
+            isLightGlass = isLightGlass
         ) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = Icons.Rounded.Search,
                     contentDescription = "Search",
-                    tint = if (searchActive) accentColor else Color.White,
+                    tint = if (searchActive) accentColor else if (isLightGlass) Color(0xFF111114) else Color.White,
                     modifier = Modifier.size(24.dp)
                 )
             }
@@ -719,6 +741,7 @@ fun SpotifyBottomBar(
 fun AppleAdaptiveSidebar(
     activeTab: String,
     accentColor: Color,
+    isDarkMode: Boolean,
     onSelectTab: (String) -> Unit,
     onOpenPlaylist: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -730,18 +753,20 @@ fun AppleAdaptiveSidebar(
         NavTabItem("radio", "Radio", Icons.Rounded.Radio),
         NavTabItem("library", "Library", Icons.Rounded.LibraryMusic)
     )
+    val bg = if (isDarkMode) Color(0xFF14141A).copy(alpha = 0.94f) else Color(0xFFF4F4F8)
+    val ink = if (isDarkMode) Color.White else Color(0xFF111114)
 
     Column(
         modifier = modifier
             .width(228.dp)
             .fillMaxHeight()
-            .background(Color(0xFF14141A).copy(alpha = 0.94f))
-            .border(width = 1.dp, color = Color.White.copy(alpha = 0.08f))
+            .background(bg)
+            .border(width = 1.dp, color = ink.copy(alpha = 0.08f))
             .padding(horizontal = 12.dp, vertical = 18.dp)
     ) {
         Text(
             text = "Apple Music",
-            color = Color.White,
+            color = ink,
             fontSize = 19.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
@@ -753,7 +778,7 @@ fun AppleAdaptiveSidebar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(if (active) Color.White.copy(alpha = 0.14f) else Color.Transparent)
+                    .background(if (active) ink.copy(alpha = 0.12f) else Color.Transparent)
                     .iosPressScale(0.97f)
                     .clickable { onSelectTab(item.id) }
                     .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -762,13 +787,13 @@ fun AppleAdaptiveSidebar(
                 Icon(
                     imageVector = item.icon,
                     contentDescription = item.label,
-                    tint = if (active) accentColor else Color.White.copy(alpha = 0.72f),
+                    tint = if (active) accentColor else ink.copy(alpha = 0.72f),
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(Modifier.width(12.dp))
                 Text(
                     text = item.label,
-                    color = if (active) Color.White else Color.White.copy(alpha = 0.78f),
+                    color = if (active) ink else ink.copy(alpha = 0.78f),
                     fontSize = 14.sp,
                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium
                 )
@@ -779,7 +804,7 @@ fun AppleAdaptiveSidebar(
         Spacer(Modifier.height(18.dp))
         Text(
             text = "PLAYLISTS",
-            color = Color.White.copy(alpha = 0.45f),
+            color = ink.copy(alpha = 0.45f),
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.8.sp,
@@ -805,7 +830,7 @@ fun AppleAdaptiveSidebar(
                 Spacer(Modifier.width(10.dp))
                 Text(
                     text = pl.title,
-                    color = Color.White.copy(alpha = 0.82f),
+                    color = ink.copy(alpha = 0.84f),
                     fontSize = 13.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -820,6 +845,7 @@ fun AppleLiquidGlassContextMenu(
     track: DummyTrack?,
     isLiked: Boolean,
     accentColor: Color,
+    anchorYPx: Float,
     adaptiveColor: Color? = null,
     onDismiss: () -> Unit,
     onQueueNext: (DummyTrack) -> Unit,
@@ -827,97 +853,106 @@ fun AppleLiquidGlassContextMenu(
     onToggleLike: (DummyTrack) -> Unit,
     onOpenNowPlaying: (DummyTrack) -> Unit
 ) {
-    // 1:1 iOS 27 Liquid Glass morphing context menu (Beta Profiles oh7AUmTWyAI)
+    // 1:1 iOS 27 dynamically anchored Liquid Glass morphing context menu (oh7AUmTWyAI & wl9O5FjcPV4)
+    val density = LocalDensity.current
     AnimatedVisibility(
         visible = track != null,
         enter = fadeIn() + scaleIn(
             initialScale = 0.45f,
-            transformOrigin = TransformOrigin(0.92f, 0.25f),
+            transformOrigin = TransformOrigin(0.92f, 0.2f),
             animationSpec = spring(dampingRatio = 0.72f, stiffness = 700f)
         ),
         exit = fadeOut() + scaleOut(
             targetScale = 0.55f,
-            transformOrigin = TransformOrigin(0.92f, 0.25f),
+            transformOrigin = TransformOrigin(0.92f, 0.2f),
             animationSpec = spring(dampingRatio = 0.85f, stiffness = 900f)
         )
     ) {
         if (track != null) {
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.28f))
+                    .background(Color.Black.copy(alpha = 0.14f))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
                     ) { onDismiss() }
-                    .padding(top = 156.dp, end = 16.dp),
-                contentAlignment = Alignment.TopEnd
             ) {
-                LiquidGlassSurface(
-                    shape = RoundedCornerShape(26.dp),
-                    tint = Color(0xFF232028).copy(alpha = 0.70f),
-                    adaptiveColor = adaptiveColor ?: track.secondaryColor,
+                val anchorDp = with(density) { anchorYPx.toDp() }
+                val maxTop = (maxHeight - 440.dp).coerceAtLeast(88.dp)
+                val clampedTop = (anchorDp - 48.dp).coerceIn(88.dp, maxTop)
+
+                Box(
                     modifier = Modifier
-                        .width(248.dp)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) { }
+                        .fillMaxWidth()
+                        .padding(top = clampedTop, end = 16.dp),
+                    contentAlignment = Alignment.TopEnd
                 ) {
-                    Column(modifier = Modifier.padding(vertical = 10.dp)) {
-                        // Top 3 quick-action buttons: Add, Favorite, Share (1:1 iOS 27)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly
-                        ) {
-                            GlassQuickOrb(Icons.Rounded.Add, "Add", Color.White) {
+                    LiquidGlassSurface(
+                        shape = RoundedCornerShape(26.dp),
+                        tint = Color(0xFF232028).copy(alpha = 0.66f),
+                        adaptiveColor = adaptiveColor ?: track.secondaryColor,
+                        modifier = Modifier
+                            .width(248.dp)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { }
+                    ) {
+                        Column(modifier = Modifier.padding(vertical = 10.dp)) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceEvenly
+                            ) {
+                                GlassQuickOrb(Icons.Rounded.Add, "Add", Color.White) {
+                                    onQueueLater(track)
+                                    onDismiss()
+                                }
+                                GlassQuickOrb(
+                                    icon = if (isLiked) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                    label = "Favorite",
+                                    tint = if (isLiked) accentColor else Color.White
+                                ) {
+                                    onToggleLike(track)
+                                    onDismiss()
+                                }
+                                GlassQuickOrb(Icons.Rounded.Share, "Share", Color.White) {
+                                    onDismiss()
+                                }
+                            }
+
+                            HorizontalDivider(
+                                color = Color.White.copy(alpha = 0.16f),
+                                thickness = 0.6.dp,
+                                modifier = Modifier.padding(vertical = 6.dp)
+                            )
+
+                            GlassMenuRow(Icons.Rounded.PlaylistAdd, "Add to Playlist") { onDismiss() }
+                            GlassMenuRow(Icons.Rounded.QueueMusic, "Play Next") {
+                                onQueueNext(track)
+                                onDismiss()
+                            }
+                            GlassMenuRow(Icons.Rounded.PlaylistAdd, "Play After") {
                                 onQueueLater(track)
                                 onDismiss()
                             }
-                            GlassQuickOrb(
-                                icon = if (isLiked) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                                label = "Favorite",
-                                tint = if (isLiked) accentColor else Color.White
-                            ) {
-                                onToggleLike(track)
+                            GlassMenuRow(Icons.Rounded.Radio, "Create Station") { onDismiss() }
+
+                            HorizontalDivider(
+                                color = Color.White.copy(alpha = 0.16f),
+                                thickness = 0.6.dp,
+                                modifier = Modifier.padding(vertical = 4.dp)
+                            )
+
+                            GlassMenuRow(Icons.Rounded.Album, "Go to Album", subtitle = track.album) {
+                                onOpenNowPlaying(track)
                                 onDismiss()
                             }
-                            GlassQuickOrb(Icons.Rounded.Share, "Share", Color.White) {
-                                onDismiss()
-                            }
+                            GlassMenuRow(Icons.Rounded.Info, "View Credits") { onDismiss() }
+                            GlassMenuRow(Icons.Rounded.ThumbDownOffAlt, "Suggest Less") { onDismiss() }
                         }
-
-                        HorizontalDivider(
-                            color = Color.White.copy(alpha = 0.14f),
-                            thickness = 0.6.dp,
-                            modifier = Modifier.padding(vertical = 6.dp)
-                        )
-
-                        GlassMenuRow(Icons.Rounded.PlaylistAdd, "Add to Playlist") { onDismiss() }
-                        GlassMenuRow(Icons.Rounded.QueueMusic, "Play Next") {
-                            onQueueNext(track)
-                            onDismiss()
-                        }
-                        GlassMenuRow(Icons.Rounded.PlaylistAdd, "Add to Queue") {
-                            onQueueLater(track)
-                            onDismiss()
-                        }
-                        GlassMenuRow(Icons.Rounded.Radio, "Create Station") { onDismiss() }
-
-                        HorizontalDivider(
-                            color = Color.White.copy(alpha = 0.14f),
-                            thickness = 0.6.dp,
-                            modifier = Modifier.padding(vertical = 4.dp)
-                        )
-
-                        GlassMenuRow(Icons.Rounded.Album, "Go to Album", subtitle = track.album) {
-                            onOpenNowPlaying(track)
-                            onDismiss()
-                        }
-                        GlassMenuRow(Icons.Rounded.Info, "View Credits") { onDismiss() }
-                        GlassMenuRow(Icons.Rounded.ThumbDownOffAlt, "Suggest Less") { onDismiss() }
                     }
                 }
             }
@@ -936,13 +971,14 @@ private fun GlassQuickOrb(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = 0.10f))
             .iosPressScale(0.88f)
             .clickable { onClick() }
-            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .padding(horizontal = 12.dp, vertical = 7.dp)
     ) {
-        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(21.dp))
         Spacer(Modifier.height(3.dp))
-        Text(label, color = Color.White.copy(alpha = 0.9f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
+        Text(label, color = Color.White.copy(alpha = 0.92f), fontSize = 10.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -1014,27 +1050,19 @@ fun TrackActionsBottomSheet(
                 }
             }
             Spacer(Modifier.height(18.dp))
-            SheetActionRow(
-                icon = Icons.Rounded.QueueMusic,
-                label = "Add to Queue",
-                tint = Color.White
-            ) {
+            SheetActionRow(Icons.Rounded.QueueMusic, "Add to Queue", Color.White) {
                 onQueueNext()
                 onDismiss()
             }
             SheetActionRow(
-                icon = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.StarBorder,
-                label = if (isLiked) "Remove from Liked Songs" else "Save to Liked Songs",
-                tint = if (isLiked) accentColor else Color.White
+                if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.StarBorder,
+                if (isLiked) "Remove from Liked Songs" else "Save to Liked Songs",
+                if (isLiked) accentColor else Color.White
             ) {
                 onToggleLike()
                 onDismiss()
             }
-            SheetActionRow(
-                icon = Icons.Rounded.PlayArrow,
-                label = "Open Now Playing",
-                tint = accentColor
-            ) {
+            SheetActionRow(Icons.Rounded.PlayArrow, "Open Now Playing", accentColor) {
                 onOpenNowPlaying()
                 onDismiss()
             }

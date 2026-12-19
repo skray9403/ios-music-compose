@@ -1,6 +1,11 @@
 package com.skray9403.iosmusic.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -14,6 +19,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -47,7 +53,13 @@ import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.LaptopMac
+import androidx.compose.material.icons.rounded.PhoneIphone
+import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
@@ -85,6 +97,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -130,6 +143,7 @@ fun NowPlayingOverlay(
             }
             .clip(RoundedCornerShape(topStart = cornerRadius, topEnd = cornerRadius))
             .background(Color(0xFF0A0A0E))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
                     onVerticalDrag = { _, dragAmount ->
@@ -164,6 +178,7 @@ fun NowPlayingOverlay(
             } else {
                 AppleMusicPhoneNowPlaying(state = state, onDismiss = onDismiss)
             }
+            AppleAirPlayGlassPopover(state = state)
         } else {
             SpotifyNowPlayingPanel(
                 state = state,
@@ -468,7 +483,7 @@ private fun AppleMusicLandscapeBlendedNowPlaying(
                     CircularGlassButton(
                         icon = Icons.Rounded.Cast,
                         tint = Color.White.copy(alpha = 0.85f),
-                        onClick = { state.appleAccentBlue = !state.appleAccentBlue }
+                        onClick = { state.showAirPlayPopover = !state.showAirPlayPopover }
                     )
                     Spacer(Modifier.width(10.dp))
                     CircularGlassButton(
@@ -920,7 +935,7 @@ private fun AppleBottomUtilityRow(state: MusicPlayerState) {
                 .size(44.dp)
                 .iosPressScale(0.86f)
                 .clip(RoundedCornerShape(12.dp))
-                .clickable { state.appleAccentBlue = !state.appleAccentBlue },
+                .clickable { state.showAirPlayPopover = !state.showAirPlayPopover },
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -1187,6 +1202,10 @@ fun SpotifyNowPlayingPanel(
     )
     val fraction = (state.progressSec / track.durationSec.coerceAtLeast(1)).coerceIn(0f, 1f)
 
+    if (state.spotifyCanvasMode && !isSidePane) {
+        SpotifyFullScreenCanvasView(state = state, onExit = { state.spotifyCanvasMode = false })
+        return
+    }
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -1260,6 +1279,8 @@ fun SpotifyNowPlayingPanel(
                             .clip(CircleShape)
                             .background(Color.Black.copy(alpha = 0.62f))
                             .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape)
+                            .iosPressScale(0.92f)
+                            .clickable { state.spotifyCanvasMode = true }
                             .padding(horizontal = 10.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -1440,6 +1461,237 @@ fun SpotifyNowPlayingPanel(
                 }
             }
             Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+
+@Composable
+private fun AppleAirPlayGlassPopover(state: MusicPlayerState) {
+    // 1:1 iOS 27 Color-Adaptive Liquid Glass AirPlay Popover (Beta Profiles wl9O5FjcPV4 00:06)
+    val track = state.currentTrack
+    val outputs = listOf(
+        "iPhone Speaker" to Icons.Rounded.PhoneIphone,
+        "Bedroom" to Icons.Rounded.Speaker,
+        "Mac Studio" to Icons.Rounded.LaptopMac,
+        "AirPods Pro" to Icons.Rounded.Headphones
+    )
+    AnimatedVisibility(
+        visible = state.showAirPlayPopover,
+        enter = fadeIn() + scaleIn(
+            initialScale = 0.5f,
+            transformOrigin = TransformOrigin(0.5f, 0.95f),
+            animationSpec = spring(dampingRatio = 0.72f, stiffness = 700f)
+        ),
+        exit = fadeOut() + scaleOut(
+            targetScale = 0.6f,
+            transformOrigin = TransformOrigin(0.5f, 0.95f),
+            animationSpec = spring(dampingRatio = 0.85f, stiffness = 900f)
+        )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.20f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { state.showAirPlayPopover = false }
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 84.dp),
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            LiquidGlassSurface(
+                shape = RoundedCornerShape(28.dp),
+                tint = Color(0xFF1F2229).copy(alpha = 0.74f),
+                adaptiveColor = track.secondaryColor,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { }
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ProceduralAlbumArt(
+                            seed = track.seed,
+                            primary = track.primaryColor,
+                            secondary = track.secondaryColor,
+                            accent = track.accentColor,
+                            cornerRadius = 8.dp,
+                            modifier = Modifier.size(44.dp)
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(track.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(track.artist, color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+
+                    Spacer(Modifier.height(14.dp))
+
+                    outputs.forEach { (name, icon) ->
+                        val active = state.selectedOutput == name
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(if (active) Color.White.copy(alpha = 0.22f) else Color.Transparent)
+                                .iosPressScale(0.97f)
+                                .clickable {
+                                    state.selectedOutput = name
+                                    state.showAirPlayPopover = false
+                                }
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(icon, contentDescription = name, tint = Color.White, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Text(name, color = Color.White, fontSize = 15.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, modifier = Modifier.weight(1f))
+                            if (active) {
+                                Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = Color.White, modifier = Modifier.size(20.dp))
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.14f))
+                            .clickable { state.showAirPlayPopover = false }
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("All Speakers & TVs", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpotifyFullScreenCanvasView(
+    state: MusicPlayerState,
+    onExit: () -> Unit
+) {
+    // 1:1 Spotify Full-Screen Canvas with frosted glass bottom player card (Beta Profiles Xsh5r1qYjx4)
+    val track = state.currentTrack
+    val infiniteTransition = rememberInfiniteTransition(label = "spotifyCanvasMotion")
+    val pulse by infiniteTransition.animateFloat(
+        initialValue = 1.0f,
+        targetValue = 1.12f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(6500, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "canvasPulse"
+    )
+    val fraction = (state.progressSec / track.durationSec.coerceAtLeast(1)).coerceIn(0f, 1f)
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        ProceduralAlbumArt(
+            seed = track.seed,
+            primary = track.primaryColor,
+            secondary = track.secondaryColor,
+            accent = track.accentColor,
+            cornerRadius = 0.dp,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = pulse
+                    scaleY = pulse
+                }
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color.Black.copy(alpha = 0.32f),
+                        0.5f to Color.Transparent,
+                        1.0f to Color.Black.copy(alpha = 0.82f)
+                    )
+                )
+        )
+
+        // Top Exit Canvas pill
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(16.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.55f))
+                .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                .iosPressScale(0.92f)
+                .clickable { onExit() }
+                .padding(horizontal = 14.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Rounded.Close, contentDescription = "Exit Canvas", tint = Color.White, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(5.dp))
+            Text("Exit Canvas", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        }
+
+        // Frosted translucent glass player card at the bottom
+        LiquidGlassSurface(
+            shape = RoundedCornerShape(28.dp),
+            tint = Color(0xFF1A1A20).copy(alpha = 0.62f),
+            adaptiveColor = track.secondaryColor,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 24.dp)
+                .fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(track.title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text(track.artist, color = Color.White.copy(alpha = 0.72f), fontSize = 13.sp)
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = { state.nextTrack(-1) }) {
+                        Icon(Icons.Rounded.FastRewind, contentDescription = "Previous", tint = Color.White, modifier = Modifier.size(30.dp))
+                    }
+                    IconButton(onClick = { state.isPlaying = !state.isPlaying }) {
+                        Icon(
+                            if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = "Play/Pause",
+                            tint = Color.White,
+                            modifier = Modifier.size(38.dp)
+                        )
+                    }
+                    IconButton(onClick = { state.nextTrack(1) }) {
+                        Icon(Icons.Rounded.FastForward, contentDescription = "Next", tint = Color.White, modifier = Modifier.size(30.dp))
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.26f))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(fraction)
+                            .clip(CircleShape)
+                            .background(Color.White)
+                    )
+                }
+            }
         }
     }
 }

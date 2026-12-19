@@ -224,13 +224,19 @@ fun LiquidGlassSurface(
     shape: Shape = RoundedCornerShape(999.dp),
     tint: Color = Color(0xFF222228).copy(alpha = 0.82f),
     adaptiveColor: Color? = null,
+    isLightGlass: Boolean = false,
     content: @Composable BoxScope.() -> Unit
 ) {
-    // iOS 27 Liquid Glass: adapts its translucent glass tint to the color behind it rather than always tinting dark
-    val resolvedTint = if (adaptiveColor != null) {
-        androidx.compose.ui.graphics.lerp(tint, adaptiveColor, 0.48f).copy(alpha = 0.74f)
+    // iOS 27 Liquid Glass: frosted light white glass in Light Mode, or color-adaptive translucent glass in Dark/Album Mode
+    val resolvedTint = when {
+        isLightGlass -> Color(0xFFF6F6FA).copy(alpha = 0.86f)
+        adaptiveColor != null -> androidx.compose.ui.graphics.lerp(tint, adaptiveColor, 0.48f).copy(alpha = 0.74f)
+        else -> tint
+    }
+    val borderBrush = if (isLightGlass) {
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.95f), Color.Black.copy(alpha = 0.10f)))
     } else {
-        tint
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.36f), Color.White.copy(alpha = 0.12f)))
     }
     Box(
         modifier = modifier
@@ -238,18 +244,12 @@ fun LiquidGlassSurface(
             .background(
                 Brush.verticalGradient(
                     listOf(
-                        resolvedTint.copy(alpha = (resolvedTint.alpha + 0.08f).coerceAtMost(0.92f)),
+                        resolvedTint.copy(alpha = (resolvedTint.alpha + 0.06f).coerceAtMost(0.94f)),
                         resolvedTint
                     )
                 )
             )
-            .border(
-                width = 1.dp,
-                brush = Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.36f), Color.White.copy(alpha = 0.12f))
-                ),
-                shape = shape
-            ),
+            .border(width = 1.dp, brush = borderBrush, shape = shape),
         content = content
     )
 }
