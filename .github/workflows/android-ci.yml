@@ -48,15 +48,7 @@ jobs:
           profile: pixel_7
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: false
-          script: |
-            mkdir -p screenshots
-            adb install -r app/build/outputs/apk/debug/app-debug.apk
-            for screen in library home radio album album_menu artist artist_collapsed now_playing lyrics; do
-              adb shell am force-stop com.skray9403.iosmusic
-              adb shell am start -n com.skray9403.iosmusic/.MainActivity --es screen "$screen"
-              sleep 3
-              adb exec-out screencap -p > "screenshots/${screen}.png"
-            done
+          script: bash -c 'mkdir -p screenshots && adb install -r app/build/outputs/apk/debug/app-debug.apk && for screen in library home radio album album_menu artist artist_collapsed now_playing lyrics; do adb shell am force-stop com.skray9403.iosmusic; adb shell am start -n com.skray9403.iosmusic/.MainActivity --es screen "$screen"; sleep 3; adb exec-out screencap -p > "screenshots/${screen}.png"; done'
       - name: Downscale Screenshots for Fast Visual Inspection
         run: |
           python3 -m pip install --quiet pillow
