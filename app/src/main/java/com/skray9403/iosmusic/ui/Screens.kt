@@ -1,5 +1,6 @@
 package com.skray9403.iosmusic.ui
 
+import com.skray9403.iosmusic.ui.theme.LayoutTokens
 import com.skray9403.iosmusic.ui.theme.MotionTokens
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -353,8 +354,16 @@ fun IosMusicSuiteApp() {
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(
-                                            horizontal = if (useAppleSidebar) 24.dp else 12.dp,
-                                            vertical = if (useAppleSidebar) 14.dp else 4.dp
+                                            horizontal = when {
+                                                useAppleSidebar -> 24.dp
+                                                isApple -> LayoutTokens.TabBarHorizontalInset
+                                                else -> 12.dp
+                                            },
+                                            vertical = when {
+                                                useAppleSidebar -> 14.dp
+                                                isApple -> 0.dp
+                                                else -> 4.dp
+                                            }
                                         ),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -365,6 +374,9 @@ fun IosMusicSuiteApp() {
                                         adaptiveColor = adaptiveGlassColor,
                                         modifier = if (useAppleSidebar) Modifier.fillMaxWidth(0.76f) else Modifier.fillMaxWidth()
                                     )
+                                }
+                                if (isApple && !useAppleSidebar) {
+                                    Spacer(Modifier.height(LayoutTokens.MusicMiniPlayerGapAboveTab))
                                 }
                             }
 

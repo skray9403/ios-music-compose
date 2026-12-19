@@ -1,5 +1,7 @@
 package com.skray9403.iosmusic.ui
 
+import android.graphics.RuntimeShader
+import android.os.Build
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -33,6 +35,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -109,7 +112,6 @@ fun ProceduralAlbumArt(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 10.dp
 ) {
-    // Real high-resolution photographic album cover bundled in res/drawable/
     Image(
         painter = painterResource(id = coverResForSeed(seed)),
         contentDescription = null,
@@ -129,7 +131,6 @@ fun DriftingColorMeshBackground(
     seed: Int = 0,
     modifier: Modifier = Modifier
 ) {
-    // Real blurred photographic artwork slowly drifting & breathing (Apple Music iOS color-cloud mesh)
     val transition = rememberInfiniteTransition(label = "meshDrift")
     val phase by transition.animateFloat(
         initialValue = 0f,
@@ -175,39 +176,54 @@ fun DriftingColorMeshBackground(
 fun LiquidGlassSurface(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(999.dp),
-    tint: Color = Color(0xFF222228).copy(alpha = 0.60f),
+    tint: Color = Color(0xFF1C1C22).copy(alpha = 0.36f),
     adaptiveColor: Color? = null,
     isLightGlass: Boolean = false,
-    blurRadius: Dp = 26.dp,
+    blurRadius: Dp = 20.dp,
     specularBoost: Boolean = false,
+    refractStrength: Float = 14f,
+    cornerRadiusHint: Dp = 999.dp,
     content: @Composable BoxScope.() -> Unit
 ) {
-    // Real GPU RenderEffect backdrop blur via Haze + iOS 26/27 color-adaptive Liquid Glass rim sheen
+    // Real GPU Haze backdrop blur piped through AGSL SDF optical refraction + chromatic rim shader (API 33+)
     val hazeState = LocalHazeState.current
+    val density = LocalDensity.current
+    val cornerRadiusPx = with(density) { cornerRadiusHint.toPx() }
     val specularAlpha by animateFloatAsState(
         targetValue = if (specularBoost) 1f else 0f,
         animationSpec = MotionTokens.glassPulseSpring(),
         label = "glassSpecularBoost"
     )
-    val resolvedTint = when {
-        isLightGlass -> Color(0xFFF8F8FC).copy(alpha = 0.62f)
-        adaptiveColor != null -> lerp(tint, adaptiveColor, 0.45f).copy(alpha = 0.52f)
-        else -> tint.copy(alpha = 0.56f)
+
+    val runtimeShader = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching { RuntimeShader(LiquidGlassShader.AGSL_SOURCE) }.getOrNull()
+        } else {
+            null
+        }
     }
+
+    // iOS 26 Liquid Glass is much clearer and less muddy than iOS 18 frosted glass
+    val resolvedTint = when {
+        isLightGlass -> Color(0xFFFFFFFF).copy(alpha = 0.44f)
+        adaptiveColor != null -> lerp(tint, adaptiveColor, 0.32f).copy(alpha = 0.34f)
+        else -> tint.copy(alpha = 0.36f)
+    }
+
     val borderBrush = if (isLightGlass) {
         Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = 0.94f),
-                Color.White.copy(alpha = 0.35f + 0.15f * specularAlpha),
-                Color.Black.copy(alpha = 0.10f)
+                Color.White.copy(alpha = 0.96f),
+                Color.White.copy(alpha = 0.38f + 0.16f * specularAlpha),
+                Color.Black.copy(alpha = 0.08f)
             )
         )
     } else {
         Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = 0.46f + 0.18f * specularAlpha),
-                Color.White.copy(alpha = 0.14f + 0.08f * specularAlpha),
-                Color.White.copy(alpha = 0.22f)
+                Color.White.copy(alpha = 0.56f + 0.20f * specularAlpha),
+                Color.White.copy(alpha = 0.12f + 0.08f * specularAlpha),
+                Color.White.copy(alpha = 0.28f)
             )
         )
     }
@@ -222,25 +238,51 @@ fun LiquidGlassSurface(
             )
         )
     } else {
-        Modifier.background(resolvedTint.copy(alpha = (resolvedTint.alpha + 0.24f).coerceAtMost(0.92f)))
+        Modifier.background(resolvedTint.copy(alpha = (resolvedTint.alpha + 0.26f).coerceAtMost(0.88f)))
     }
 
-    Box(
-        modifier = modifier
-            .clip(shape)
-            .then(blurMod)
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(
-                            alpha = (if (isLightGlass) 0.30f else 0.16f) + 0.08f * specularAlpha
-                        ),
-                        Color.Transparent,
-                        Color.White.copy(alpha = if (isLightGlass) 0.06f else 0.04f)
+    Box(modifier = modifier.clip(shape)) {
+        // Backdrop optical layer: Haze blur refracted by AGSL SDF Liquid Glass shader
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .graphicsLayer {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        runtimeShader != null &&
+                        size.width > 2f &&
+                        size.height > 2f
+                    ) {
+                        renderEffect = LiquidGlassShader.createEffect(
+                            shader = runtimeShader,
+                            widthPx = size.width,
+                            heightPx = size.height,
+                            cornerRadiusPx = cornerRadiusPx,
+                            refractStrength = refractStrength,
+                            boost = specularAlpha,
+                            isLight = isLightGlass
+                        )
+                    }
+                }
+                .then(blurMod)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(
+                                alpha = (if (isLightGlass) 0.26f else 0.14f) + 0.08f * specularAlpha
+                            ),
+                            Color.Transparent,
+                            Color.White.copy(alpha = if (isLightGlass) 0.06f else 0.05f)
+                        )
                     )
                 )
-            )
-            .border(width = 1.dp, brush = borderBrush, shape = shape),
-        content = content
-    )
+        )
+
+        // Specular rim border + crisp foreground content
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .border(width = 0.85.dp, brush = borderBrush, shape = shape),
+            content = content
+        )
+    }
 }

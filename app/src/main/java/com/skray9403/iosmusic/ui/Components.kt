@@ -370,7 +370,7 @@ fun SwipeableMiniPlayer(
 
     val shape = when {
         compactPill -> RoundedCornerShape(999.dp)
-        isApple -> RoundedCornerShape(22.dp)
+        isApple -> RoundedCornerShape(999.dp)
         else -> RoundedCornerShape(10.dp)
     }
     val ink = if (isApple && isLightGlass) Color(0xFF111114) else Color.White
@@ -421,11 +421,12 @@ fun SwipeableMiniPlayer(
     val container: @Composable (@Composable () -> Unit) -> Unit = { inner ->
         if (isApple) {
             LiquidGlassSurface(
-                modifier = interactiveMod,
+                modifier = interactiveMod.height(LayoutTokens.MusicMiniPlayerHeight),
                 shape = shape,
-                tint = Color(0xFF1C1C22).copy(alpha = 0.62f),
+                tint = Color(0xFF1C1C22).copy(alpha = 0.34f),
                 adaptiveColor = adaptiveColor ?: track.secondaryColor,
-                isLightGlass = isLightGlass
+                isLightGlass = isLightGlass,
+                refractStrength = 14f
             ) { inner() }
         } else {
             Box(
@@ -442,16 +443,20 @@ fun SwipeableMiniPlayer(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = if (compactPill) 7.dp else 8.dp),
+                    .let { if (isApple) it.height(LayoutTokens.MusicMiniPlayerHeight) else it }
+                    .padding(
+                        horizontal = if (isApple) 12.dp else 10.dp,
+                        vertical = if (isApple) 0.dp else 8.dp
+                    ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val miniArtSize = if (compactPill) LayoutTokens.MusicMiniPlayerArtSize else if (isApple) 36.dp else 42.dp
+                val miniArtSize = if (isApple) LayoutTokens.MusicMiniPlayerArtSize else 42.dp
                 ProceduralAlbumArt(
                     seed = track.seed,
                     primary = track.primaryColor,
                     secondary = track.secondaryColor,
                     accent = track.accentColor,
-                    cornerRadius = if (compactPill) 8.dp else if (isApple) 8.dp else 6.dp,
+                    cornerRadius = if (isApple) 6.dp else 6.dp,
                     modifier = Modifier.size(miniArtSize)
                 )
                 Spacer(Modifier.width(10.dp))
@@ -635,7 +640,7 @@ fun AppleLiquidGlassBottomBar(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = LayoutTokens.TabBarHorizontalInset, vertical = 10.dp),
+            .padding(start = LayoutTokens.TabBarHorizontalInset, end = LayoutTokens.TabBarHorizontalInset, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LayoutTokens.GlassActionGap)
     ) {
@@ -644,10 +649,11 @@ fun AppleLiquidGlassBottomBar(
                 .weight(1f)
                 .height(LayoutTokens.TabBarHeight),
             shape = RoundedCornerShape(999.dp),
-            tint = Color(0xFF1A1A22).copy(alpha = 0.80f),
+            tint = Color(0xFF1A1A22).copy(alpha = 0.36f),
             adaptiveColor = adaptiveColor,
             isLightGlass = isLightGlass,
-            specularBoost = pillDragging
+            specularBoost = pillDragging,
+            refractStrength = 16f
         ) {
             val haptic = LocalHapticFeedback.current
             var pillWidthPx by remember { mutableFloatStateOf(1f) }
@@ -705,6 +711,7 @@ fun AppleLiquidGlassBottomBar(
                         animationSpec = if (pillDragging) MotionTokens.tabBarTrackingSpring() else MotionTokens.tabBarSettleSpring(),
                         label = "appleGlassCapsule"
                     )
+                    // _UILiquidLensView (ClearGlassView): refractive caustic lens pill
                     Box(
                         modifier = Modifier
                             .offset(x = capsuleOffset)
@@ -717,13 +724,31 @@ fun AppleLiquidGlassBottomBar(
                             }
                             .clip(LayoutTokens.TabLensShape)
                             .background(
-                                if (isLightGlass) Color.Black.copy(alpha = if (pillDragging) 0.13f else 0.08f)
-                                else Color.White.copy(alpha = if (pillDragging) 0.30f else 0.20f)
+                                Brush.verticalGradient(
+                                    if (isLightGlass) listOf(
+                                        Color.White.copy(alpha = if (pillDragging) 0.72f else 0.52f),
+                                        Color.Black.copy(alpha = if (pillDragging) 0.08f else 0.05f),
+                                        Color.White.copy(alpha = 0.30f)
+                                    ) else listOf(
+                                        Color.White.copy(alpha = if (pillDragging) 0.34f else 0.22f),
+                                        Color.White.copy(alpha = if (pillDragging) 0.14f else 0.10f),
+                                        Color.White.copy(alpha = if (pillDragging) 0.24f else 0.15f)
+                                    )
+                                )
                             )
                             .border(
-                                1.dp,
-                                if (isLightGlass) Color.White.copy(alpha = 0.92f) else Color.White.copy(alpha = if (pillDragging) 0.54f else 0.36f),
-                                LayoutTokens.TabLensShape
+                                width = 1.dp,
+                                brush = Brush.verticalGradient(
+                                    if (isLightGlass) listOf(
+                                        Color.White.copy(alpha = 0.96f),
+                                        Color.Black.copy(alpha = 0.10f)
+                                    ) else listOf(
+                                        Color.White.copy(alpha = if (pillDragging) 0.76f else 0.52f),
+                                        Color.White.copy(alpha = 0.14f),
+                                        Color.White.copy(alpha = 0.34f)
+                                    )
+                                ),
+                                shape = LayoutTokens.TabLensShape
                             )
                     )
                 }

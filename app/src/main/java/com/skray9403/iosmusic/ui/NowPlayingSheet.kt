@@ -1,5 +1,6 @@
 package com.skray9403.iosmusic.ui
 
+import androidx.compose.ui.draw.shadow
 import androidx.compose.runtime.mutableIntStateOf
 import com.skray9403.iosmusic.ui.theme.MotionTokens
 import com.skray9403.iosmusic.ui.theme.LayoutTokens
@@ -283,17 +284,16 @@ private fun AppleMusicPhoneNowPlaying(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 24.dp),
+                .navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(
                 modifier = Modifier
                     .padding(top = 8.dp, bottom = 10.dp)
-                    .width(40.dp)
+                    .width(36.dp)
                     .height(5.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.42f))
+                    .background(Color.White.copy(alpha = 0.40f))
                     .clickable { onDismiss() }
             )
 
@@ -308,42 +308,64 @@ private fun AppleMusicPhoneNowPlaying(
                             animationSpec = MotionTokens.nowPlayingSpring(),
                             label = "squareArtScale"
                         )
+                        val artElevation by animateDpAsState(
+                            targetValue = if (state.isPlaying) 28.dp else 8.dp,
+                            animationSpec = MotionTokens.nowPlayingSpring(),
+                            label = "squareArtElevation"
+                        )
+                        // 07_NowPlaying.json: 24dp artwork inset (342dp playing -> 250dp paused)
                         SwipeableArtContainer(
                             onSwipeNext = { state.nextTrack(1) },
                             onSwipePrev = { state.nextTrack(-1) },
                             modifier = Modifier
-                                .fillMaxWidth(0.88f)
+                                .fillMaxWidth()
+                                .padding(horizontal = LayoutTokens.MusicNowPlayingArtInset)
                                 .aspectRatio(1f)
                                 .graphicsLayer {
                                     scaleX = artScale
                                     scaleY = artScale
                                 }
+                                .shadow(
+                                    elevation = artElevation,
+                                    shape = RoundedCornerShape(12.dp),
+                                    ambientColor = Color.Black,
+                                    spotColor = Color.Black
+                                )
                         ) {
                             ProceduralAlbumArt(
                                 seed = track.seed,
                                 primary = track.primaryColor,
                                 secondary = track.secondaryColor,
                                 accent = track.accentColor,
-                                cornerRadius = 16.dp,
+                                cornerRadius = 12.dp,
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
                         Spacer(Modifier.weight(1f))
                     }
 
-                    AppleTitleCarouselRow(state = state)
-                    Spacer(Modifier.height(16.dp))
-                    AppleExpandingPillScrubber(state = state)
-                    Spacer(Modifier.height(20.dp))
-                    AppleThreeButtonTransport(state = state)
-                    Spacer(Modifier.height(22.dp))
-                    AppleExpandingVolumeSlider(state = state)
-                    Spacer(Modifier.height(18.dp))
-                    AppleBottomUtilityRow(state = state)
-                    Spacer(Modifier.height(8.dp))
+                    // 07_NowPlaying.json: 32dp controls inset below the 24dp artwork
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = LayoutTokens.MusicNowPlayingTitleInset),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        AppleTitleCarouselRow(state = state)
+                        Spacer(Modifier.height(16.dp))
+                        AppleExpandingPillScrubber(state = state)
+                        Spacer(Modifier.height(22.dp))
+                        AppleThreeButtonTransport(state = state)
+                        Spacer(Modifier.height(24.dp))
+                        AppleExpandingVolumeSlider(state = state)
+                        Spacer(Modifier.height(18.dp))
+                        AppleBottomUtilityRow(state = state)
+                        Spacer(Modifier.height(8.dp))
+                    }
                 }
 
                 NowPlayingSubView.LYRICS -> {
+                    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
                     AppleCompactMiniHeader(state = state)
                     Spacer(Modifier.height(12.dp))
                     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -352,9 +374,11 @@ private fun AppleMusicPhoneNowPlaying(
                     Spacer(Modifier.height(10.dp))
                     AppleBottomUtilityRow(state = state)
                     Spacer(Modifier.height(8.dp))
+                    }
                 }
 
                 NowPlayingSubView.QUEUE -> {
+                    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
                     AppleCompactMiniHeader(state = state)
                     Spacer(Modifier.height(14.dp))
                     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -363,6 +387,7 @@ private fun AppleMusicPhoneNowPlaying(
                     Spacer(Modifier.height(10.dp))
                     AppleBottomUtilityRow(state = state)
                     Spacer(Modifier.height(8.dp))
+                    }
                 }
             }
         }
