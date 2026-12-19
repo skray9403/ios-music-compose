@@ -1,5 +1,8 @@
 package com.skray9403.iosmusic.ui
 
+import androidx.compose.runtime.mutableIntStateOf
+import com.skray9403.iosmusic.ui.theme.MotionTokens
+import com.skray9403.iosmusic.ui.theme.LayoutTokens
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
@@ -166,14 +169,14 @@ fun NowPlayingOverlay(
                             scope.launch {
                                 dragOffsetY.animateTo(
                                     0f,
-                                    spring(dampingRatio = 0.78f, stiffness = 700f)
+                                    MotionTokens.nowPlayingSpring()
                                 )
                             }
                         }
                     },
                     onDragCancel = {
                         scope.launch {
-                            dragOffsetY.animateTo(0f, spring(dampingRatio = 0.82f, stiffness = 700f))
+                            dragOffsetY.animateTo(0f, MotionTokens.glassBackdropSpring())
                         }
                     }
                 )
@@ -301,8 +304,8 @@ private fun AppleMusicPhoneNowPlaying(
                     } else {
                         Spacer(Modifier.height(14.dp))
                         val artScale by animateFloatAsState(
-                            targetValue = if (state.isPlaying) 1f else 0.84f,
-                            animationSpec = spring(dampingRatio = 0.72f, stiffness = 520f),
+                            targetValue = if (state.isPlaying) 1f else LayoutTokens.MusicNowPlayingPausedScale,
+                            animationSpec = MotionTokens.nowPlayingSpring(),
                             label = "squareArtScale"
                         )
                         SwipeableArtContainer(
@@ -550,10 +553,10 @@ private fun SwipeableArtContainer(
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onSwipePrev()
                         }
-                        scope.launch { dragX.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 750f)) }
+                        scope.launch { dragX.animateTo(0f, MotionTokens.glassBackdropSpring()) }
                     },
                     onDragCancel = {
-                        scope.launch { dragX.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 750f)) }
+                        scope.launch { dragX.animateTo(0f, MotionTokens.layoutSpring()) }
                     }
                 )
             }
@@ -641,10 +644,10 @@ private fun AppleTitleCarouselRow(state: MusicPlayerState) {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 state.nextTrack(-1)
                             }
-                            scope.launch { swipeX.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 850f)) }
+                            scope.launch { swipeX.animateTo(0f, MotionTokens.glassBackdropSpring()) }
                         },
                         onDragCancel = {
-                            scope.launch { swipeX.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 850f)) }
+                            scope.launch { swipeX.animateTo(0f, MotionTokens.layoutSpring()) }
                         }
                     )
                 }
@@ -721,11 +724,25 @@ private fun AppleExpandingPillScrubber(state: MusicPlayerState) {
     val track = state.currentTrack
     var dragging by remember { mutableStateOf(false) }
     var barWidthPx by remember { mutableFloatStateOf(1f) }
+    var overscrollRaw by remember { mutableFloatStateOf(0f) }
+
+    // _UIFluidSliderSettingsDomain elastic stretch/squish at 0%/100% bounds
+    val overscrollAnim by animateFloatAsState(
+        targetValue = if (dragging) overscrollRaw else 0f,
+        animationSpec = MotionTokens.fluidSliderSpring(),
+        label = "scrubberOverscroll"
+    )
+    val squishFactor = (abs(overscrollAnim) / MotionTokens.FluidSliderPT.DefaultStretchAmount).coerceIn(0f, 1f)
+    val targetHeight = when {
+        dragging -> (14.dp - (14.dp - MotionTokens.FluidSliderPT.MinSquishHeight) * (squishFactor * 0.45f))
+        else -> LayoutTokens.MusicSliderTrackHeight
+    }
     val heightDp by animateDpAsState(
-        targetValue = if (dragging) 14.dp else 6.dp,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 900f),
+        targetValue = targetHeight,
+        animationSpec = MotionTokens.fluidSliderSpring(),
         label = "scrubberHeight"
     )
+    val stretchScaleX = 1f + (abs(overscrollAnim) / barWidthPx.coerceAtLeast(1f)) * 0.55f
     val fraction = (state.progressSec / track.durationSec.coerceAtLeast(1)).coerceIn(0f, 1f)
 
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -742,12 +759,31 @@ private fun AppleExpandingPillScrubber(state: MusicPlayerState) {
                 }
                 .pointerInput(track.id) {
                     detectHorizontalDragGestures(
-                        onDragStart = { dragging = true },
-                        onDragEnd = { dragging = false },
-                        onDragCancel = { dragging = false },
+                        onDragStart = {
+                            dragging = true
+                            overscrollRaw = 0f
+                        },
+                        onDragEnd = {
+                            dragging = false
+                            overscrollRaw = 0f
+                        },
+                        onDragCancel = {
+                            dragging = false
+                            overscrollRaw = 0f
+                        },
                         onHorizontalDrag = { change, _ ->
-                            val ratio = (change.position.x / barWidthPx).coerceIn(0f, 1f)
+                            val x = change.position.x
+                            val ratio = (x / barWidthPx).coerceIn(0f, 1f)
                             state.progressSec = ratio * track.durationSec
+                            val rawOver = when {
+                                x < 0f -> x * MotionTokens.FluidSliderPT.SliderDriftFactor
+                                x > barWidthPx -> (x - barWidthPx) * MotionTokens.FluidSliderPT.SliderDriftFactor
+                                else -> 0f
+                            }
+                            overscrollRaw = rawOver.coerceIn(
+                                -MotionTokens.FluidSliderPT.DefaultStretchAmount,
+                                MotionTokens.FluidSliderPT.DefaultStretchAmount
+                            )
                         }
                     )
                 },
@@ -757,7 +793,12 @@ private fun AppleExpandingPillScrubber(state: MusicPlayerState) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(heightDp)
-                    .clip(CircleShape)
+                    .graphicsLayer {
+                        transformOrigin = TransformOrigin(if (overscrollAnim < 0f) 1f else 0f, 0.5f)
+                        scaleX = stretchScaleX
+                        translationX = overscrollAnim * 0.18f
+                    }
+                    .clip(RoundedCornerShape(LayoutTokens.MusicSliderTrackRadius * 2))
                     .background(Color.White.copy(alpha = 0.24f))
             ) {
                 Box(
@@ -778,7 +819,7 @@ private fun AppleExpandingPillScrubber(state: MusicPlayerState) {
             Text(
                 text = formatTime(state.progressSec.toInt()),
                 color = Color.White.copy(alpha = 0.65f),
-                fontSize = 11.sp,
+                fontSize = LayoutTokens.TimeLabelSize,
                 fontWeight = FontWeight.Medium
             )
             Box(
@@ -791,14 +832,14 @@ private fun AppleExpandingPillScrubber(state: MusicPlayerState) {
                 Text(
                     text = "${track.quality} · ${if (state.autoMix) "AutoMix" else "Gapless"}",
                     color = Color.White.copy(alpha = 0.86f),
-                    fontSize = 10.sp,
+                    fontSize = LayoutTokens.TabLabelSize,
                     fontWeight = FontWeight.SemiBold
                 )
             }
             Text(
                 text = "-${formatTime((track.durationSec - state.progressSec.toInt()).coerceAtLeast(0))}",
                 color = Color.White.copy(alpha = 0.65f),
-                fontSize = 11.sp,
+                fontSize = LayoutTokens.TimeLabelSize,
                 fontWeight = FontWeight.Medium
             )
         }
@@ -807,42 +848,50 @@ private fun AppleExpandingPillScrubber(state: MusicPlayerState) {
 
 @Composable
 private fun AppleThreeButtonTransport(state: MusicPlayerState) {
+    var prevTapCount by remember { mutableIntStateOf(0) }
+    var nextTapCount by remember { mutableIntStateOf(0) }
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
     ) {
         IconButton(
-            onClick = { state.nextTrack(-1) },
+            onClick = {
+                prevTapCount++
+                state.nextTrack(-1)
+            },
             modifier = Modifier.size(56.dp).iosPressScale(0.84f)
         ) {
-            Icon(
-                imageVector = Icons.Rounded.FastRewind,
-                contentDescription = "Previous",
+            IosSkipGlyph(
+                forward = false,
+                triggerKey = prevTapCount,
                 tint = Color.White,
-                modifier = Modifier.size(38.dp)
+                modifier = Modifier.size(LayoutTokens.MusicTransportButtonSize)
             )
         }
         IconButton(
             onClick = { state.isPlaying = !state.isPlaying },
             modifier = Modifier.size(68.dp).iosPressScale(0.84f)
         ) {
-            Icon(
-                imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                contentDescription = "Play/Pause",
+            IosPlayPauseGlyph(
+                isPlaying = state.isPlaying,
                 tint = Color.White,
-                modifier = Modifier.size(52.dp)
+                modifier = Modifier.size(48.dp)
             )
         }
         IconButton(
-            onClick = { state.nextTrack(1) },
+            onClick = {
+                nextTapCount++
+                state.nextTrack(1)
+            },
             modifier = Modifier.size(56.dp).iosPressScale(0.84f)
         ) {
-            Icon(
-                imageVector = Icons.Rounded.FastForward,
-                contentDescription = "Next",
+            IosSkipGlyph(
+                forward = true,
+                triggerKey = nextTapCount,
                 tint = Color.White,
-                modifier = Modifier.size(38.dp)
+                modifier = Modifier.size(LayoutTokens.MusicTransportButtonSize)
             )
         }
     }
@@ -852,21 +901,45 @@ private fun AppleThreeButtonTransport(state: MusicPlayerState) {
 private fun AppleExpandingVolumeSlider(state: MusicPlayerState) {
     var dragging by remember { mutableStateOf(false) }
     var barWidthPx by remember { mutableFloatStateOf(1f) }
+    var overscrollRaw by remember { mutableFloatStateOf(0f) }
+
+    val overscrollAnim by animateFloatAsState(
+        targetValue = if (dragging) overscrollRaw else 0f,
+        animationSpec = MotionTokens.fluidSliderSpring(),
+        label = "volumeOverscroll"
+    )
+    val squishFactor = (abs(overscrollAnim) / MotionTokens.FluidSliderPT.DefaultStretchAmount).coerceIn(0f, 1f)
     val heightDp by animateDpAsState(
-        targetValue = if (dragging) 13.dp else 6.dp,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 900f),
+        targetValue = if (dragging) (13.dp - (13.dp - MotionTokens.FluidSliderPT.MinSquishHeight) * (squishFactor * 0.4f)) else LayoutTokens.MusicSliderTrackHeight,
+        animationSpec = MotionTokens.fluidSliderSpring(),
         label = "volumeHeight"
     )
+    val lowIconScale by animateFloatAsState(
+        targetValue = if (overscrollAnim < -4f) MotionTokens.FluidSliderPT.HorizontalVolumeDownScale else 1f,
+        animationSpec = MotionTokens.volumeWaveSpring(),
+        label = "volLowScale"
+    )
+    val highIconScale by animateFloatAsState(
+        targetValue = if (overscrollAnim > 4f) MotionTokens.FluidSliderPT.HorizontalVolumeUpScale * 1.12f else 1f,
+        animationSpec = MotionTokens.volumeWaveSpring(),
+        label = "volHighScale"
+    )
+    val stretchScaleX = 1f + (abs(overscrollAnim) / barWidthPx.coerceAtLeast(1f)) * 0.55f
 
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = Icons.Rounded.VolumeDown,
-            contentDescription = "Volume Down",
+        IosVolumeSpeakerGlyph(
+            volume = 0f,
+            showWaves = false,
             tint = Color.White.copy(alpha = 0.65f),
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier
+                .size(18.dp)
+                .graphicsLayer {
+                    scaleX = lowIconScale
+                    scaleY = lowIconScale
+                }
         )
         Spacer(Modifier.width(10.dp))
         Box(
@@ -881,11 +954,30 @@ private fun AppleExpandingVolumeSlider(state: MusicPlayerState) {
                 }
                 .pointerInput(Unit) {
                     detectHorizontalDragGestures(
-                        onDragStart = { dragging = true },
-                        onDragEnd = { dragging = false },
-                        onDragCancel = { dragging = false },
+                        onDragStart = {
+                            dragging = true
+                            overscrollRaw = 0f
+                        },
+                        onDragEnd = {
+                            dragging = false
+                            overscrollRaw = 0f
+                        },
+                        onDragCancel = {
+                            dragging = false
+                            overscrollRaw = 0f
+                        },
                         onHorizontalDrag = { change, _ ->
-                            state.volume = (change.position.x / barWidthPx).coerceIn(0f, 1f)
+                            val x = change.position.x
+                            state.volume = (x / barWidthPx).coerceIn(0f, 1f)
+                            val rawOver = when {
+                                x < 0f -> x * MotionTokens.FluidSliderPT.SliderDriftFactor
+                                x > barWidthPx -> (x - barWidthPx) * MotionTokens.FluidSliderPT.SliderDriftFactor
+                                else -> 0f
+                            }
+                            overscrollRaw = rawOver.coerceIn(
+                                -MotionTokens.FluidSliderPT.DefaultStretchAmount,
+                                MotionTokens.FluidSliderPT.DefaultStretchAmount
+                            )
                         }
                     )
                 },
@@ -895,6 +987,11 @@ private fun AppleExpandingVolumeSlider(state: MusicPlayerState) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(heightDp)
+                    .graphicsLayer {
+                        transformOrigin = TransformOrigin(if (overscrollAnim < 0f) 1f else 0f, 0.5f)
+                        scaleX = stretchScaleX
+                        translationX = overscrollAnim * 0.18f
+                    }
                     .clip(CircleShape)
                     .background(Color.White.copy(alpha = 0.24f))
             ) {
@@ -908,11 +1005,16 @@ private fun AppleExpandingVolumeSlider(state: MusicPlayerState) {
             }
         }
         Spacer(Modifier.width(10.dp))
-        Icon(
-            imageVector = Icons.Rounded.VolumeUp,
-            contentDescription = "Volume Up",
-            tint = Color.White.copy(alpha = 0.65f),
-            modifier = Modifier.size(18.dp)
+        IosVolumeSpeakerGlyph(
+            volume = state.volume,
+            showWaves = true,
+            tint = Color.White.copy(alpha = 0.72f),
+            modifier = Modifier
+                .size(20.dp)
+                .graphicsLayer {
+                    scaleX = highIconScale
+                    scaleY = highIconScale
+                }
         )
     }
 }
@@ -1497,12 +1599,12 @@ private fun AppleAirPlayGlassPopover(state: MusicPlayerState) {
         enter = fadeIn() + scaleIn(
             initialScale = 0.5f,
             transformOrigin = TransformOrigin(0.5f, 0.95f),
-            animationSpec = spring(dampingRatio = 0.72f, stiffness = 700f)
+            animationSpec = MotionTokens.glassBackdropSpring()
         ),
         exit = fadeOut() + scaleOut(
             targetScale = 0.6f,
             transformOrigin = TransformOrigin(0.5f, 0.95f),
-            animationSpec = spring(dampingRatio = 0.85f, stiffness = 900f)
+            animationSpec = MotionTokens.nowPlayingSpring()
         )
     ) {
         Box(

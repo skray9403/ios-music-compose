@@ -6,7 +6,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -38,6 +37,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.skray9403.iosmusic.data.coverResForSeed
+import com.skray9403.iosmusic.ui.theme.MotionTokens
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
@@ -47,11 +47,15 @@ import kotlin.math.sin
 
 val LocalHazeState = compositionLocalOf<HazeState?> { null }
 
+/**
+ * Press highlight scale using captured iOS button snap-back spring
+ * (SpringSpy: k=845.74, c=58.163, m=1.0, zeta=1.0).
+ */
 fun Modifier.iosPressScale(targetScale: Float = 0.94f): Modifier = composed {
     var pressed by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
         targetValue = if (pressed) targetScale else 1f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 1400f),
+        animationSpec = MotionTokens.buttonSnapSpring(),
         label = "iosPressScale"
     )
     this
@@ -69,6 +73,31 @@ fun Modifier.iosPressScale(targetScale: Float = 0.94f): Modifier = composed {
                 }
             }
         }
+}
+
+/**
+ * Liquid Glass container scale pulse derived from SwiftUI.GlassContainerPTDomain
+ * (scaleUpSpringDuration=0.292s, bounce=0.5, maxScaleWidth/Height=1.2).
+ */
+fun Modifier.iosGlassScalePulse(
+    active: Boolean,
+    scaleXTarget: Float = 1.08f,
+    scaleYTarget: Float = 1.05f
+): Modifier = composed {
+    val sx by animateFloatAsState(
+        targetValue = if (active) scaleXTarget else 1f,
+        animationSpec = MotionTokens.glassPulseSpring(),
+        label = "glassPulseX"
+    )
+    val sy by animateFloatAsState(
+        targetValue = if (active) scaleYTarget else 1f,
+        animationSpec = MotionTokens.glassPulseSpring(),
+        label = "glassPulseY"
+    )
+    this.graphicsLayer {
+        scaleX = sx
+        scaleY = sy
+    }
 }
 
 @Composable
@@ -150,19 +179,37 @@ fun LiquidGlassSurface(
     adaptiveColor: Color? = null,
     isLightGlass: Boolean = false,
     blurRadius: Dp = 26.dp,
+    specularBoost: Boolean = false,
     content: @Composable BoxScope.() -> Unit
 ) {
-    // Real GPU RenderEffect backdrop blur via Haze + iOS 27 color-adaptive translucent glass specular sheen
+    // Real GPU RenderEffect backdrop blur via Haze + iOS 26/27 color-adaptive Liquid Glass rim sheen
     val hazeState = LocalHazeState.current
+    val specularAlpha by animateFloatAsState(
+        targetValue = if (specularBoost) 1f else 0f,
+        animationSpec = MotionTokens.glassPulseSpring(),
+        label = "glassSpecularBoost"
+    )
     val resolvedTint = when {
         isLightGlass -> Color(0xFFF8F8FC).copy(alpha = 0.62f)
         adaptiveColor != null -> lerp(tint, adaptiveColor, 0.45f).copy(alpha = 0.52f)
         else -> tint.copy(alpha = 0.56f)
     }
     val borderBrush = if (isLightGlass) {
-        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.92f), Color.Black.copy(alpha = 0.10f)))
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = 0.94f),
+                Color.White.copy(alpha = 0.35f + 0.15f * specularAlpha),
+                Color.Black.copy(alpha = 0.10f)
+            )
+        )
     } else {
-        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.12f)))
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = 0.46f + 0.18f * specularAlpha),
+                Color.White.copy(alpha = 0.14f + 0.08f * specularAlpha),
+                Color.White.copy(alpha = 0.22f)
+            )
+        )
     }
 
     val blurMod = if (hazeState != null) {
@@ -185,8 +232,11 @@ fun LiquidGlassSurface(
             .background(
                 Brush.verticalGradient(
                     listOf(
-                        Color.White.copy(alpha = if (isLightGlass) 0.28f else 0.14f),
-                        Color.Transparent
+                        Color.White.copy(
+                            alpha = (if (isLightGlass) 0.30f else 0.16f) + 0.08f * specularAlpha
+                        ),
+                        Color.Transparent,
+                        Color.White.copy(alpha = if (isLightGlass) 0.06f else 0.04f)
                     )
                 )
             )

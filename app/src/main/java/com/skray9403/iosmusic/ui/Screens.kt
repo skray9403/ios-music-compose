@@ -1,5 +1,6 @@
 package com.skray9403.iosmusic.ui
 
+import com.skray9403.iosmusic.ui.theme.MotionTokens
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -259,12 +260,12 @@ fun IosMusicSuiteApp() {
                         visible = inPlaylistDetail && !inArtistDetail,
                         enter = scaleIn(
                             initialScale = 0.82f,
-                            animationSpec = spring(dampingRatio = 0.78f, stiffness = 520f)
-                        ) + fadeIn(spring(stiffness = 700f)),
+                            animationSpec = MotionTokens.glassBackdropSpring()
+                        ) + fadeIn(MotionTokens.fastFadeSpring()),
                         exit = scaleOut(
                             targetScale = 0.82f,
-                            animationSpec = spring(dampingRatio = 0.86f, stiffness = 620f)
-                        ) + fadeOut(spring(stiffness = 700f))
+                            animationSpec = MotionTokens.nowPlayingSpring()
+                        ) + fadeOut(MotionTokens.fastFadeSpring())
                     ) {
                         val pl = lastOpenedPlaylist
                         if (pl != null) {
@@ -296,12 +297,12 @@ fun IosMusicSuiteApp() {
                         visible = inArtistDetail,
                         enter = scaleIn(
                             initialScale = 0.84f,
-                            animationSpec = spring(dampingRatio = 0.78f, stiffness = 520f)
-                        ) + fadeIn(spring(stiffness = 700f)),
+                            animationSpec = MotionTokens.glassBackdropSpring()
+                        ) + fadeIn(MotionTokens.fastFadeSpring()),
                         exit = scaleOut(
                             targetScale = 0.84f,
-                            animationSpec = spring(dampingRatio = 0.86f, stiffness = 620f)
-                        ) + fadeOut(spring(stiffness = 700f))
+                            animationSpec = MotionTokens.nowPlayingSpring()
+                        ) + fadeOut(MotionTokens.fastFadeSpring())
                     ) {
                         val artistTrack = lastArtistTrackId?.let { DummyCatalog.trackById(it) } ?: state.currentTrack
                         AppleIos27ArtistScreen(
@@ -418,11 +419,11 @@ fun IosMusicSuiteApp() {
             visible = state.nowPlayingExpanded,
             enter = slideInVertically(
                 initialOffsetY = { it },
-                animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f)
+                animationSpec = MotionTokens.glassBackdropSpring()
             ) + fadeIn(),
             exit = slideOutVertically(
                 targetOffsetY = { it },
-                animationSpec = spring(dampingRatio = 0.9f, stiffness = 540f)
+                animationSpec = MotionTokens.nowPlayingSpring()
             ) + fadeOut()
         ) {
             NowPlayingOverlay(
@@ -506,11 +507,11 @@ private fun ProfileSettingsGlassPopover(
         visible = state.showProfileMenu,
         enter = fadeIn() + scaleIn(
             initialScale = 0.55f,
-            animationSpec = spring(dampingRatio = 0.72f, stiffness = 700f)
+            animationSpec = MotionTokens.glassBackdropSpring()
         ),
         exit = fadeOut() + scaleOut(
             targetScale = 0.65f,
-            animationSpec = spring(dampingRatio = 0.85f, stiffness = 900f)
+            animationSpec = MotionTokens.nowPlayingSpring()
         )
     ) {
         Box(

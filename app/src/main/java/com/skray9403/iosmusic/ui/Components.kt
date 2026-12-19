@@ -1,5 +1,7 @@
 package com.skray9403.iosmusic.ui
 
+import com.skray9403.iosmusic.ui.theme.MotionTokens
+import com.skray9403.iosmusic.ui.theme.LayoutTokens
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -223,12 +225,12 @@ fun SwipeableTrackRow(
                                     onToggleLike()
                                 }
                                 scope.launch {
-                                    offsetX.animateTo(0f, spring(dampingRatio = 0.74f, stiffness = 900f))
+                                    offsetX.animateTo(0f, MotionTokens.layoutSpring())
                                 }
                             },
                             onDragCancel = {
                                 scope.launch {
-                                    offsetX.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 900f))
+                                    offsetX.animateTo(0f, MotionTokens.layoutSpring())
                                 }
                             }
                         )
@@ -247,14 +249,32 @@ fun SwipeableTrackRow(
                     )
                 }
                 if (showArtwork) {
-                    ProceduralAlbumArt(
-                        seed = track.seed,
-                        primary = track.primaryColor,
-                        secondary = track.secondaryColor,
-                        accent = track.accentColor,
-                        cornerRadius = if (appMode == AppMode.APPLE_MUSIC) 8.dp else 4.dp,
-                        modifier = Modifier.size(48.dp)
-                    )
+                    val artRadius = if (appMode == AppMode.APPLE_MUSIC) 8.dp else 4.dp
+                    Box(modifier = Modifier.size(48.dp)) {
+                        ProceduralAlbumArt(
+                            seed = track.seed,
+                            primary = track.primaryColor,
+                            secondary = track.secondaryColor,
+                            accent = track.accentColor,
+                            cornerRadius = artRadius,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        if (isCurrent && appMode == AppMode.APPLE_MUSIC) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(RoundedCornerShape(artRadius))
+                                    .background(Color.Black.copy(alpha = 0.42f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                IosBouncyBarsGlyph(
+                                    isPlaying = true,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
                     Spacer(Modifier.width(12.dp))
                 }
                 Column(modifier = Modifier.weight(1f)) {
@@ -385,13 +405,13 @@ fun SwipeableMiniPlayer(
                     }
                     dragY = 0f
                     scope.launch {
-                        dragX.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 900f))
+                        dragX.animateTo(0f, MotionTokens.layoutSpring())
                     }
                 },
                 onDragCancel = {
                     dragY = 0f
                     scope.launch {
-                        dragX.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 900f))
+                        dragX.animateTo(0f, MotionTokens.buttonSnapSpring())
                     }
                 }
             )
@@ -425,20 +445,21 @@ fun SwipeableMiniPlayer(
                     .padding(horizontal = 10.dp, vertical = if (compactPill) 7.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val miniArtSize = if (compactPill) LayoutTokens.MusicMiniPlayerArtSize else if (isApple) 36.dp else 42.dp
                 ProceduralAlbumArt(
                     seed = track.seed,
                     primary = track.primaryColor,
                     secondary = track.secondaryColor,
                     accent = track.accentColor,
-                    cornerRadius = if (compactPill) 10.dp else if (isApple) 10.dp else 6.dp,
-                    modifier = Modifier.size(if (compactPill) 36.dp else 42.dp)
+                    cornerRadius = if (compactPill) 8.dp else if (isApple) 8.dp else 6.dp,
+                    modifier = Modifier.size(miniArtSize)
                 )
                 Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = track.title,
                         color = ink,
-                        fontSize = if (compactPill) 13.sp else 14.sp,
+                        fontSize = if (isApple) LayoutTokens.MiniPlayerTitleSize else 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -446,31 +467,34 @@ fun SwipeableMiniPlayer(
                     Text(
                         text = track.artist,
                         color = ink.copy(alpha = 0.66f),
-                        fontSize = if (compactPill) 11.sp else 12.sp,
+                        fontSize = if (compactPill) 11.sp else LayoutTokens.TimeLabelSize,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
                 if (isApple) {
+                    var miniNextTap by remember { mutableIntStateOf(0) }
                     IconButton(
                         onClick = { state.isPlaying = !state.isPlaying },
-                        modifier = Modifier.size(34.dp).iosPressScale(0.86f)
+                        modifier = Modifier.size(LayoutTokens.MusicMiniPlayerTransportSize).iosPressScale(0.86f)
                     ) {
-                        Icon(
-                            imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = "Play/Pause",
+                        IosPlayPauseGlyph(
+                            isPlaying = state.isPlaying,
                             tint = ink,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                     if (!compactPill) {
                         IconButton(
-                            onClick = { state.nextTrack(1) },
-                            modifier = Modifier.size(34.dp).iosPressScale(0.86f)
+                            onClick = {
+                                miniNextTap++
+                                state.nextTrack(1)
+                            },
+                            modifier = Modifier.size(LayoutTokens.MusicMiniPlayerTransportSize).iosPressScale(0.86f)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.FastForward,
-                                contentDescription = "Next",
+                            IosSkipGlyph(
+                                forward = true,
+                                triggerKey = miniNextTap,
                                 tint = ink,
                                 modifier = Modifier.size(22.dp)
                             )
@@ -605,26 +629,28 @@ fun AppleLiquidGlassBottomBar(
     val searchActive = activeTab == "search"
     val inactiveInk = if (isLightGlass) Color(0xFF111114).copy(alpha = 0.72f) else Color.White.copy(alpha = 0.72f)
 
+    var pillDragging by remember { mutableStateOf(false) }
+
     Row(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = LayoutTokens.TabBarHorizontalInset, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(LayoutTokens.GlassActionGap)
     ) {
         LiquidGlassSurface(
             modifier = Modifier
                 .weight(1f)
-                .height(60.dp),
+                .height(LayoutTokens.TabBarHeight),
             shape = RoundedCornerShape(999.dp),
             tint = Color(0xFF1A1A22).copy(alpha = 0.80f),
             adaptiveColor = adaptiveColor,
-            isLightGlass = isLightGlass
+            isLightGlass = isLightGlass,
+            specularBoost = pillDragging
         ) {
             val haptic = LocalHapticFeedback.current
             var pillWidthPx by remember { mutableFloatStateOf(1f) }
-            var dragging by remember { mutableStateOf(false) }
             var dragX by remember { mutableFloatStateOf(0f) }
             var lastHoveredIdx by remember { mutableIntStateOf(selectedIndex.coerceAtLeast(0)) }
 
@@ -636,7 +662,7 @@ fun AppleLiquidGlassBottomBar(
                     .pointerInput(tabs.size) {
                         detectHorizontalDragGestures(
                             onDragStart = { offset ->
-                                dragging = true
+                                pillDragging = true
                                 dragX = offset.x.coerceIn(0f, pillWidthPx)
                                 val idx = ((dragX / pillWidthPx) * tabs.size).toInt().coerceIn(0, tabs.lastIndex)
                                 lastHoveredIdx = idx
@@ -651,46 +677,53 @@ fun AppleLiquidGlassBottomBar(
                                     onSelectTab(tabs[idx].id)
                                 }
                             },
-                            onDragEnd = { dragging = false },
-                            onDragCancel = { dragging = false }
+                            onDragEnd = { pillDragging = false },
+                            onDragCancel = { pillDragging = false }
                         )
                     }
             ) {
                 val tabWidth = maxWidth / tabs.size
-                val lensScale by animateFloatAsState(
-                    targetValue = if (dragging) 1.09f else 1f,
-                    animationSpec = spring(dampingRatio = 0.65f, stiffness = 700f),
-                    label = "lensScale"
+                // SwiftUI.GlassContainerPTDomain asymmetric scale-pulse during drag
+                val lensScaleX by animateFloatAsState(
+                    targetValue = if (pillDragging) 1.12f else 1f,
+                    animationSpec = MotionTokens.glassPulseSpring(),
+                    label = "lensScaleX"
                 )
-                if (selectedIndex >= 0 || dragging) {
-                    val targetOffset = if (dragging) {
+                val lensScaleY by animateFloatAsState(
+                    targetValue = if (pillDragging) 1.07f else 1f,
+                    animationSpec = MotionTokens.glassPulseSpring(),
+                    label = "lensScaleY"
+                )
+                if (selectedIndex >= 0 || pillDragging) {
+                    val targetOffset = if (pillDragging) {
                         ((dragX / pillWidthPx) * (maxWidth.value - tabWidth.value)).coerceIn(0f, (maxWidth - tabWidth).value).dp
                     } else {
                         tabWidth * selectedIndex.coerceAtLeast(0)
                     }
                     val capsuleOffset by animateDpAsState(
                         targetValue = targetOffset,
-                        animationSpec = spring(dampingRatio = 0.68f, stiffness = if (dragging) 1800f else 560f),
+                        animationSpec = if (pillDragging) MotionTokens.tabBarTrackingSpring() else MotionTokens.tabBarSettleSpring(),
                         label = "appleGlassCapsule"
                     )
                     Box(
                         modifier = Modifier
                             .offset(x = capsuleOffset)
                             .width(tabWidth)
-                            .fillMaxHeight()
+                            .height(LayoutTokens.TabLensHeight)
+                            .align(Alignment.CenterStart)
                             .graphicsLayer {
-                                scaleX = lensScale
-                                scaleY = lensScale
+                                scaleX = lensScaleX
+                                scaleY = lensScaleY
                             }
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(LayoutTokens.TabLensShape)
                             .background(
-                                if (isLightGlass) Color.Black.copy(alpha = if (dragging) 0.12f else 0.08f)
-                                else Color.White.copy(alpha = if (dragging) 0.28f else 0.20f)
+                                if (isLightGlass) Color.Black.copy(alpha = if (pillDragging) 0.13f else 0.08f)
+                                else Color.White.copy(alpha = if (pillDragging) 0.30f else 0.20f)
                             )
                             .border(
                                 1.dp,
-                                if (isLightGlass) Color.White.copy(alpha = 0.90f) else Color.White.copy(alpha = 0.36f),
-                                RoundedCornerShape(999.dp)
+                                if (isLightGlass) Color.White.copy(alpha = 0.92f) else Color.White.copy(alpha = if (pillDragging) 0.54f else 0.36f),
+                                LayoutTokens.TabLensShape
                             )
                     )
                 }
@@ -703,15 +736,15 @@ fun AppleLiquidGlassBottomBar(
                             label = "tabTint"
                         )
                         val iconScale by animateFloatAsState(
-                            targetValue = if (dragging && idx == lastHoveredIdx) 1.16f else if (active) 1.04f else 1f,
-                            animationSpec = spring(dampingRatio = 0.65f, stiffness = 750f),
+                            targetValue = if (pillDragging && idx == lastHoveredIdx) 1.16f else if (active) 1.04f else 1f,
+                            animationSpec = MotionTokens.bouncyGlyphSpring(),
                             label = "tabIconScale"
                         )
                         Column(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .clip(RoundedCornerShape(999.dp))
+                                .clip(LayoutTokens.TabLensShape)
                                 .iosPressScale(0.92f)
                                 .clickable { onSelectTab(tab.id) },
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -729,7 +762,7 @@ fun AppleLiquidGlassBottomBar(
                                     }
                             )
                             Spacer(Modifier.height(1.dp))
-                            Text(tab.label, color = tint, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                            Text(tab.label, color = tint, fontSize = LayoutTokens.TabLabelSize, fontWeight = FontWeight.Medium)
                         }
                     }
                 }
@@ -738,7 +771,7 @@ fun AppleLiquidGlassBottomBar(
 
         LiquidGlassSurface(
             modifier = Modifier
-                .size(58.dp)
+                .size(LayoutTokens.PhotosDetachedSearchSize)
                 .iosPressScale(0.9f)
                 .clickable { onSelectTab("search") },
             shape = CircleShape,
@@ -924,12 +957,12 @@ fun AppleLiquidGlassContextMenu(
         enter = fadeIn() + scaleIn(
             initialScale = 0.45f,
             transformOrigin = TransformOrigin(0.92f, 0.2f),
-            animationSpec = spring(dampingRatio = 0.72f, stiffness = 700f)
+            animationSpec = MotionTokens.glassBackdropSpring()
         ),
         exit = fadeOut() + scaleOut(
             targetScale = 0.55f,
             transformOrigin = TransformOrigin(0.92f, 0.2f),
-            animationSpec = spring(dampingRatio = 0.85f, stiffness = 900f)
+            animationSpec = MotionTokens.nowPlayingSpring()
         )
     ) {
         if (track != null) {
