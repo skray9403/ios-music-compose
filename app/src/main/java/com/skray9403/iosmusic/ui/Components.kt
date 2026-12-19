@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -63,6 +64,8 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -77,6 +80,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -350,68 +354,70 @@ fun SwipeableMiniPlayer(
         else -> RoundedCornerShape(10.dp)
     }
     val ink = if (isApple && isLightGlass) Color(0xFF111114) else Color.White
-    val bgTint = when {
-        isApple && isLightGlass -> Color(0xFFF6F6FA).copy(alpha = 0.88f)
-        isApple -> androidx.compose.ui.graphics.lerp(
-            Color(0xFF1E1E26),
-            adaptiveColor ?: track.secondaryColor,
-            0.44f
-        ).copy(alpha = 0.78f)
-        else -> track.miniTint
-    }
-    val borderBrush = if (isApple && isLightGlass) {
-        Brush.verticalGradient(listOf(Color.White, Color.Black.copy(alpha = 0.10f)))
-    } else {
-        Brush.verticalGradient(listOf(Color.White.copy(alpha = if (isApple) 0.30f else 0.12f), Color.White.copy(alpha = 0.08f)))
+
+    val interactiveMod = modifier
+        .graphicsLayer {
+            translationX = dragX.value * 0.45f
+            translationY = (dragY.coerceIn(-120f, 0f)) * 0.35f
+        }
+        .iosPressScale(0.98f)
+        .pointerInput(track.id) {
+            detectDragGestures(
+                onDrag = { _, dragAmount ->
+                    if (abs(dragAmount.x) > abs(dragAmount.y) && abs(dragY) < 20f) {
+                        scope.launch {
+                            dragX.snapTo((dragX.value + dragAmount.x).coerceIn(-180f, 180f))
+                        }
+                    } else if (dragAmount.y < 0f || dragY < 0f) {
+                        dragY = (dragY + dragAmount.y).coerceIn(-180f, 0f)
+                    }
+                },
+                onDragEnd = {
+                    if (dragY < -55f) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onExpand()
+                    } else if (dragX.value < -70f) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        state.nextTrack(1)
+                    } else if (dragX.value > 70f) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        state.nextTrack(-1)
+                    }
+                    dragY = 0f
+                    scope.launch {
+                        dragX.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 900f))
+                    }
+                },
+                onDragCancel = {
+                    dragY = 0f
+                    scope.launch {
+                        dragX.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 900f))
+                    }
+                }
+            )
+        }
+        .clickable { onExpand() }
+
+    val container: @Composable (@Composable () -> Unit) -> Unit = { inner ->
+        if (isApple) {
+            LiquidGlassSurface(
+                modifier = interactiveMod,
+                shape = shape,
+                tint = Color(0xFF1C1C22).copy(alpha = 0.62f),
+                adaptiveColor = adaptiveColor ?: track.secondaryColor,
+                isLightGlass = isLightGlass
+            ) { inner() }
+        } else {
+            Box(
+                modifier = interactiveMod
+                    .clip(shape)
+                    .background(track.miniTint)
+                    .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
+            ) { inner() }
+        }
     }
 
-    Box(
-        modifier = modifier
-            .graphicsLayer {
-                translationX = dragX.value * 0.45f
-                translationY = (dragY.coerceIn(-120f, 0f)) * 0.35f
-            }
-            .iosPressScale(0.98f)
-            .clip(shape)
-            .background(bgTint)
-            .border(width = 1.dp, brush = borderBrush, shape = shape)
-            .pointerInput(track.id) {
-                detectDragGestures(
-                    onDrag = { _, dragAmount ->
-                        if (abs(dragAmount.x) > abs(dragAmount.y) && abs(dragY) < 20f) {
-                            scope.launch {
-                                dragX.snapTo((dragX.value + dragAmount.x).coerceIn(-180f, 180f))
-                            }
-                        } else if (dragAmount.y < 0f || dragY < 0f) {
-                            dragY = (dragY + dragAmount.y).coerceIn(-180f, 0f)
-                        }
-                    },
-                    onDragEnd = {
-                        if (dragY < -55f) {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onExpand()
-                        } else if (dragX.value < -70f) {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            state.nextTrack(1)
-                        } else if (dragX.value > 70f) {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            state.nextTrack(-1)
-                        }
-                        dragY = 0f
-                        scope.launch {
-                            dragX.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 900f))
-                        }
-                    },
-                    onDragCancel = {
-                        dragY = 0f
-                        scope.launch {
-                            dragX.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 900f))
-                        }
-                    }
-                )
-            }
-            .clickable { onExpand() }
-    ) {
+    container {
         Column {
             Row(
                 modifier = Modifier
@@ -616,16 +622,55 @@ fun AppleLiquidGlassBottomBar(
             adaptiveColor = adaptiveColor,
             isLightGlass = isLightGlass
         ) {
+            val haptic = LocalHapticFeedback.current
+            var pillWidthPx by remember { mutableFloatStateOf(1f) }
+            var dragging by remember { mutableStateOf(false) }
+            var dragX by remember { mutableFloatStateOf(0f) }
+            var lastHoveredIdx by remember { mutableIntStateOf(selectedIndex.coerceAtLeast(0)) }
+
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(4.dp)
+                    .onSizeChanged { pillWidthPx = it.width.toFloat().coerceAtLeast(1f) }
+                    .pointerInput(tabs.size) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { offset ->
+                                dragging = true
+                                dragX = offset.x.coerceIn(0f, pillWidthPx)
+                                val idx = ((dragX / pillWidthPx) * tabs.size).toInt().coerceIn(0, tabs.lastIndex)
+                                lastHoveredIdx = idx
+                                onSelectTab(tabs[idx].id)
+                            },
+                            onHorizontalDrag = { change, _ ->
+                                dragX = change.position.x.coerceIn(0f, pillWidthPx)
+                                val idx = ((dragX / pillWidthPx) * tabs.size).toInt().coerceIn(0, tabs.lastIndex)
+                                if (idx != lastHoveredIdx) {
+                                    lastHoveredIdx = idx
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelectTab(tabs[idx].id)
+                                }
+                            },
+                            onDragEnd = { dragging = false },
+                            onDragCancel = { dragging = false }
+                        )
+                    }
             ) {
                 val tabWidth = maxWidth / tabs.size
-                if (selectedIndex >= 0) {
+                val lensScale by animateFloatAsState(
+                    targetValue = if (dragging) 1.09f else 1f,
+                    animationSpec = spring(dampingRatio = 0.65f, stiffness = 700f),
+                    label = "lensScale"
+                )
+                if (selectedIndex >= 0 || dragging) {
+                    val targetOffset = if (dragging) {
+                        ((dragX / pillWidthPx) * (maxWidth.value - tabWidth.value)).coerceIn(0f, (maxWidth - tabWidth).value).dp
+                    } else {
+                        tabWidth * selectedIndex.coerceAtLeast(0)
+                    }
                     val capsuleOffset by animateDpAsState(
-                        targetValue = tabWidth * selectedIndex,
-                        animationSpec = spring(dampingRatio = 0.72f, stiffness = 620f),
+                        targetValue = targetOffset,
+                        animationSpec = spring(dampingRatio = 0.68f, stiffness = if (dragging) 1800f else 560f),
                         label = "appleGlassCapsule"
                     )
                     Box(
@@ -633,25 +678,34 @@ fun AppleLiquidGlassBottomBar(
                             .offset(x = capsuleOffset)
                             .width(tabWidth)
                             .fillMaxHeight()
+                            .graphicsLayer {
+                                scaleX = lensScale
+                                scaleY = lensScale
+                            }
                             .clip(RoundedCornerShape(999.dp))
                             .background(
-                                if (isLightGlass) Color.Black.copy(alpha = 0.08f)
-                                else Color.White.copy(alpha = 0.18f)
+                                if (isLightGlass) Color.Black.copy(alpha = if (dragging) 0.12f else 0.08f)
+                                else Color.White.copy(alpha = if (dragging) 0.28f else 0.20f)
                             )
                             .border(
-                                0.8.dp,
-                                if (isLightGlass) Color.White.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.24f),
+                                1.dp,
+                                if (isLightGlass) Color.White.copy(alpha = 0.90f) else Color.White.copy(alpha = 0.36f),
                                 RoundedCornerShape(999.dp)
                             )
                     )
                 }
 
                 Row(modifier = Modifier.fillMaxSize()) {
-                    tabs.forEach { tab ->
+                    tabs.forEachIndexed { idx, tab ->
                         val active = tab.id == activeTab
                         val tint by animateColorAsState(
                             targetValue = if (active) accentColor else inactiveInk,
                             label = "tabTint"
+                        )
+                        val iconScale by animateFloatAsState(
+                            targetValue = if (dragging && idx == lastHoveredIdx) 1.16f else if (active) 1.04f else 1f,
+                            animationSpec = spring(dampingRatio = 0.65f, stiffness = 750f),
+                            label = "tabIconScale"
                         )
                         Column(
                             modifier = Modifier
@@ -663,7 +717,17 @@ fun AppleLiquidGlassBottomBar(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            Icon(tab.icon, contentDescription = tab.label, tint = tint, modifier = Modifier.size(21.dp))
+                            Icon(
+                                tab.icon,
+                                contentDescription = tab.label,
+                                tint = tint,
+                                modifier = Modifier
+                                    .size(21.dp)
+                                    .graphicsLayer {
+                                        scaleX = iconScale
+                                        scaleY = iconScale
+                                    }
+                            )
                             Spacer(Modifier.height(1.dp))
                             Text(tab.label, color = tint, fontSize = 10.sp, fontWeight = FontWeight.Medium)
                         }

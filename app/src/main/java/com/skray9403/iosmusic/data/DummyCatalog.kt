@@ -7,7 +7,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.annotation.DrawableRes
 import androidx.compose.ui.graphics.Color
+import com.skray9403.iosmusic.R
 
 enum class AppMode { APPLE_MUSIC, SPOTIFY }
 enum class NowPlayingSubView { ARTWORK, LYRICS, QUEUE }
@@ -144,7 +146,7 @@ object DummyCatalog {
         DummyPlaylist("pl2", "Late Night Drives", "Nocturnal synthwave & grooves", Color(0xFF1B3F47), 2, tracks[2].primaryColor, tracks[2].secondaryColor, tracks[2].accentColor, listOf("t3", "t4", "t1", "t2", "t4", "t2")),
         DummyPlaylist("pl3", "Amber Acoustics", "Warm sunset sessions in Lossless", Color(0xFF59331D), 1, tracks[1].primaryColor, tracks[1].secondaryColor, tracks[1].accentColor, listOf("t2", "t1", "t4", "t3", "t2", "t1")),
         DummyPlaylist("pl4", "Deep Focus Orbit", "Minimal electronic textures", Color(0xFF252B54), 3, tracks[3].primaryColor, tracks[3].secondaryColor, tracks[3].accentColor, listOf("t4", "t3", "t2", "t1", "t3", "t4")),
-        DummyPlaylist("pl5", "Acid Pulse", "High-energy hyperpop club anthems", Color(0xFF8ACE00), 1, Color(0xFF8ACE00), Color(0xFFA2E815), Color(0xFF141A00), listOf("t1", "t4", "t2", "t3", "t1", "t2"))
+        DummyPlaylist("pl5", "Acid Pulse", "High-energy hyperpop club anthems", Color(0xFF8ACE00), 4, Color(0xFF8ACE00), Color(0xFFA2E815), Color(0xFF141A00), listOf("t1", "t4", "t2", "t3", "t1", "t2"))
     )
 
     fun trackById(id: String): DummyTrack = tracks.firstOrNull { it.id == id } ?: tracks.first()
@@ -176,6 +178,7 @@ class MusicPlayerState {
     var showAirPlayPopover by mutableStateOf(false)
     var selectedOutput by mutableStateOf("iPhone Speaker")
     var spotifyCanvasMode by mutableStateOf(false)
+    var showProfileMenu by mutableStateOf(false)
 
     val likedIds = mutableStateListOf("t1", "t3")
     val queueIds = mutableStateListOf("t2", "t3", "t4")
@@ -217,4 +220,14 @@ class MusicPlayerState {
 fun formatTime(seconds: Int): String {
     val s = seconds.coerceAtLeast(0)
     return "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
+}
+
+
+@DrawableRes
+fun coverResForSeed(seed: Int): Int = when (seed % 5) {
+    0 -> R.drawable.cover_neon_rain
+    1 -> R.drawable.cover_velvet_horizon
+    2 -> R.drawable.cover_subsurface_bloom
+    3 -> R.drawable.cover_orbital_drift
+    else -> R.drawable.cover_acid_pulse
 }

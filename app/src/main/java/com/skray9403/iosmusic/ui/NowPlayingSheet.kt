@@ -83,6 +83,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import dev.chrisbanes.haze.HazeProgressive
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -172,19 +179,26 @@ fun NowPlayingOverlay(
                 )
             }
     ) {
-        if (state.appMode == AppMode.APPLE_MUSIC) {
-            if (isLandscapeOrTablet) {
-                AppleMusicLandscapeBlendedNowPlaying(state = state, onDismiss = onDismiss)
-            } else {
-                AppleMusicPhoneNowPlaying(state = state, onDismiss = onDismiss)
+        val npHazeState = remember { HazeState() }
+        CompositionLocalProvider(LocalHazeState provides npHazeState) {
+            Box(modifier = Modifier.fillMaxSize().hazeSource(npHazeState)) {
+                if (state.appMode == AppMode.APPLE_MUSIC) {
+                    if (isLandscapeOrTablet) {
+                        AppleMusicLandscapeBlendedNowPlaying(state = state, onDismiss = onDismiss)
+                    } else {
+                        AppleMusicPhoneNowPlaying(state = state, onDismiss = onDismiss)
+                    }
+                } else {
+                    SpotifyNowPlayingPanel(
+                        state = state,
+                        isSidePane = false,
+                        onDismiss = onDismiss
+                    )
+                }
             }
-            AppleAirPlayGlassPopover(state = state)
-        } else {
-            SpotifyNowPlayingPanel(
-                state = state,
-                isSidePane = false,
-                onDismiss = onDismiss
-            )
+            if (state.appMode == AppMode.APPLE_MUSIC) {
+                AppleAirPlayGlassPopover(state = state)
+            }
         }
     }
 }
@@ -213,7 +227,8 @@ private fun AppleMusicPhoneNowPlaying(
             primary = track.primaryColor,
             secondary = track.secondaryColor,
             accent = track.accentColor,
-            isPlaying = state.isPlaying
+            isPlaying = state.isPlaying,
+            seed = track.seed
         )
 
         if (showFullArt) {
@@ -240,9 +255,9 @@ private fun AppleMusicPhoneNowPlaying(
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
-                                0.0f to Color.Black.copy(alpha = 0.25f),
-                                0.45f to Color.Transparent,
-                                0.72f to track.primaryColor.copy(alpha = 0.74f),
+                                0.0f to Color.Black.copy(alpha = 0.22f),
+                                0.46f to Color.Transparent,
+                                0.74f to track.primaryColor.copy(alpha = 0.76f),
                                 1.0f to track.primaryColor.copy(alpha = 0.99f)
                             )
                         )
@@ -375,7 +390,8 @@ private fun AppleMusicLandscapeBlendedNowPlaying(
             primary = track.primaryColor,
             secondary = track.secondaryColor,
             accent = track.accentColor,
-            isPlaying = state.isPlaying
+            isPlaying = state.isPlaying,
+            seed = track.seed
         )
 
         // Left ~56% full-bleed edge-to-edge animated artwork seamlessly dissolving horizontally into the right half

@@ -1,6 +1,10 @@
 package com.skray9403.iosmusic.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -46,6 +50,7 @@ import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shuffle
@@ -61,6 +66,9 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -152,6 +160,8 @@ fun IosMusicSuiteApp() {
     val pageInk = if (useLightMode) Color(0xFF111114) else Color.White
     val rowSurface = if (useLightMode) Color(0xFFF4F4F8) else Color(0xFF0E0E12)
 
+    val mainHazeState = remember { HazeState() }
+    CompositionLocalProvider(LocalHazeState provides mainHazeState) {
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -201,6 +211,7 @@ fun IosMusicSuiteApp() {
                         .weight(1f)
                         .fillMaxHeight()
                 ) {
+                    Box(modifier = Modifier.fillMaxSize().hazeSource(mainHazeState)) {
                     if (!inPlaylistDetail && !inArtistDetail) {
                         Column(modifier = Modifier.fillMaxSize()) {
                             SuiteModeHeader(
@@ -301,6 +312,8 @@ fun IosMusicSuiteApp() {
                             onMoreClick = ::openTrackMenu,
                             onShowToast = ::showQueueSnackbar
                         )
+                    }
+
                     }
 
                     // Floating Mini-Player + Bottom Bar chrome
@@ -470,6 +483,88 @@ fun IosMusicSuiteApp() {
                 }
             )
         }
+
+        // Native iOS 27 Profile & Mode Switcher Liquid Glass Popover (replaces debug header clutter!)
+        ProfileSettingsGlassPopover(
+            state = state,
+            isLightMode = useLightMode,
+            adaptiveColor = adaptiveGlassColor
+        )
+    }
+    }
+}
+
+@Composable
+private fun ProfileSettingsGlassPopover(
+    state: MusicPlayerState,
+    isLightMode: Boolean,
+    adaptiveColor: Color
+) {
+    val isApple = state.appMode == AppMode.APPLE_MUSIC
+    val ink = if (isLightMode) Color(0xFF111114) else Color.White
+    AnimatedVisibility(
+        visible = state.showProfileMenu,
+        enter = fadeIn() + scaleIn(
+            initialScale = 0.55f,
+            animationSpec = spring(dampingRatio = 0.72f, stiffness = 700f)
+        ),
+        exit = fadeOut() + scaleOut(
+            targetScale = 0.65f,
+            animationSpec = spring(dampingRatio = 0.85f, stiffness = 900f)
+        )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.16f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { state.showProfileMenu = false }
+                .statusBarsPadding()
+                .padding(top = 64.dp, end = 16.dp),
+            contentAlignment = Alignment.TopEnd
+        ) {
+            LiquidGlassSurface(
+                shape = RoundedCornerShape(24.dp),
+                tint = Color(0xFF1E1E26).copy(alpha = 0.68f),
+                adaptiveColor = if (isLightMode) null else adaptiveColor,
+                isLightGlass = isLightMode,
+                modifier = Modifier
+                    .width(236.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { }
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Experience", color = ink.copy(alpha = 0.6f), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ModeChip("Apple Music", isApple, state.appleAccent, Color.White, ink.copy(alpha = 0.78f)) {
+                            state.appMode = AppMode.APPLE_MUSIC
+                            state.showProfileMenu = false
+                        }
+                        ModeChip("Spotify", !isApple, Color(0xFF1ED760), Color.Black, ink.copy(alpha = 0.78f)) {
+                            state.appMode = AppMode.SPOTIFY
+                            state.showProfileMenu = false
+                        }
+                    }
+                    if (isApple) {
+                        Text("Appearance", color = ink.copy(alpha = 0.6f), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ModeChip("Dark", state.isDarkMode, ink, if (isLightMode) Color.White else Color.Black, ink.copy(alpha = 0.78f)) {
+                                state.isDarkMode = true
+                                state.showProfileMenu = false
+                            }
+                            ModeChip("Light", !state.isDarkMode, ink, if (isLightMode) Color.White else Color.Black, ink.copy(alpha = 0.78f)) {
+                                state.isDarkMode = false
+                                state.showProfileMenu = false
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -490,75 +585,37 @@ private fun SuiteModeHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Column {
-            Text(
-                text = when (state.activeTab) {
-                    "search" -> "Search"
-                    "library" -> if (isApple) "Library" else "Your Library"
-                    "new" -> "New"
-                    "radio" -> "Radio"
-                    else -> if (isApple) "Home" else "Good Evening"
-                },
-                color = inkColor,
-                fontSize = 30.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = "${if (isApple) "iOS 27 Liquid Glass" else "Spotify Adaptive"} · ${sizeClass.name}",
-                color = inkColor.copy(alpha = 0.52f),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium
-            )
-        }
+        Text(
+            text = when (state.activeTab) {
+                "search" -> "Search"
+                "library" -> if (isApple) "Library" else "Your Library"
+                "new" -> "New"
+                "radio" -> "Radio"
+                else -> if (isApple) "Home" else "Good Evening"
+            },
+            color = inkColor,
+            fontSize = 32.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.6).sp
+        )
 
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        // Native iOS 27 circular Profile Avatar orb (tapping opens Apple/Spotify & Light/Dark Liquid Glass popover)
+        LiquidGlassSurface(
+            shape = CircleShape,
+            tint = if (isApple) accentColor.copy(alpha = 0.25f) else Color(0xFF1ED760).copy(alpha = 0.25f),
+            isLightGlass = isLightMode,
+            modifier = Modifier
+                .size(38.dp)
+                .iosPressScale(0.88f)
+                .clickable { state.showProfileMenu = !state.showProfileMenu }
         ) {
-            // Light / Dark Mode toggle orb (visible in Apple Music mode)
-            if (isApple) {
-                LiquidGlassSurface(
-                    shape = CircleShape,
-                    tint = Color(0xFF1A1A22).copy(alpha = 0.88f),
-                    isLightGlass = isLightMode,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .iosPressScale(0.88f)
-                        .clickable { state.isDarkMode = !state.isDarkMode }
-                ) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = if (state.isDarkMode) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                            contentDescription = "Toggle Light/Dark Mode",
-                            tint = inkColor,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-            }
-
-            LiquidGlassSurface(
-                shape = CircleShape,
-                tint = Color(0xFF1A1A22).copy(alpha = 0.9f),
-                isLightGlass = isLightMode
-            ) {
-                Row(modifier = Modifier.padding(3.dp)) {
-                    ModeChip(
-                        label = "Apple",
-                        selected = isApple,
-                        activeBg = state.appleAccent,
-                        activeFg = Color.White,
-                        inactiveFg = inkColor.copy(alpha = 0.72f)
-                    ) { state.appMode = AppMode.APPLE_MUSIC }
-                    Spacer(Modifier.width(4.dp))
-                    ModeChip(
-                        label = "Spotify",
-                        selected = !isApple,
-                        activeBg = Color(0xFF1ED760),
-                        activeFg = Color.Black,
-                        inactiveFg = inkColor.copy(alpha = 0.72f)
-                    ) { state.appMode = AppMode.SPOTIFY }
-                }
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Rounded.Person,
+                    contentDescription = "Account & Switcher",
+                    tint = if (isApple) accentColor else Color(0xFF1ED760),
+                    modifier = Modifier.size(21.dp)
+                )
             }
         }
     }
