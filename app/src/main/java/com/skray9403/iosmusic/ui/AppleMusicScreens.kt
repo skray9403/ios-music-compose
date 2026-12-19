@@ -1,6 +1,23 @@
 package com.skray9403.iosmusic.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.launch
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -88,6 +105,7 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.delay
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun AppleMusicRootApp(initialScreen: String? = null) {
     val state = remember(initialScreen) {
@@ -177,91 +195,256 @@ fun AppleMusicRootApp(initialScreen: String? = null) {
     val canvasBg = if (state.darkTheme) Color(0xFF000000) else Color(0xFFFFFFFF)
     val primaryInk = if (state.darkTheme) Color.White else Color(0xFF111114)
 
+    val scope = rememberCoroutineScope()
+    var npDragProgress by remember { mutableFloatStateOf(0f) }
+    val detailEdgeDragX = remember { Animatable(0f) }
+    val hasDetailOverlay = activeAlbum != null || activeArtist != null
+
+    LaunchedEffect(activeAlbum?.id, activeArtist?.id) {
+        detailEdgeDragX.snapTo(0f)
+    }
+
+    // iOS 26 sheet depth scaling behind Now Playing (scales 1f -> 0.92f with 28dp top corners, live-linked to swipe down)
+    val sheetDepthTarget = if (state.nowPlayingExpanded) (1f - npDragProgress).coerceIn(0f, 1f) else 0f
+    val bgScale by animateFloatAsState(
+        targetValue = 1f - 0.08f * sheetDepthTarget,
+        animationSpec = MotionTokens.nowPlayingSpring(),
+        label = "iosSheetBgScale"
+    )
+    val bgCorner by animateDpAsState(
+        targetValue = (28f * sheetDepthTarget).dp,
+        animationSpec = MotionTokens.nowPlayingSpring(),
+        label = "iosSheetBgCorner"
+    )
+    val detailParallax by animateFloatAsState(
+        targetValue = if (hasDetailOverlay) 1f else 0f,
+        animationSpec = MotionTokens.nowPlayingSpring(),
+        label = "detailParallax"
+    )
+
     CompositionLocalProvider(LocalHazeState provides hazeState) {
-        Box(
+        SharedTransitionLayout(
             modifier = Modifier
                 .fillMaxSize()
-                .background(canvasBg)
-                .nestedScroll(chromeScrollConnection)
+                .background(Color.Black)
         ) {
-            // Live scrollable content captured by Haze for GPU Liquid Glass refraction
+            // Main app layer (scales back smoothly when Now Playing morphs open)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .hazeSource(state = hazeState)
+                    .graphicsLayer {
+                        scaleX = bgScale
+                        scaleY = bgScale
+                    }
+                    .clip(RoundedCornerShape(topStart = bgCorner, topEnd = bgCorner))
+                    .background(canvasBg)
+                    .nestedScroll(chromeScrollConnection)
             ) {
-                when (state.activeTab) {
-                    "home" -> HomeScreen(state, primaryInk, canvasBg)
-                    "new" -> NewScreen(state, primaryInk, canvasBg)
-                    "radio" -> RadioScreen(state, primaryInk, canvasBg)
-                    "search" -> SearchScreen(state, primaryInk, canvasBg)
-                    else -> LibraryScreen(state, primaryInk, canvasBg)
+                // Live scrollable content captured by Haze for GPU Liquid Glass refraction
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .hazeSource(state = hazeState)
+                ) {
+                    // Underlying tab content with smooth crossfade + iOS -22% parallax shift when pushing detail screen
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val effectiveParallax = (detailParallax - (detailEdgeDragX.value / size.width.coerceAtLeast(1f))).coerceIn(0f, 1f)
+                                translationX = -effectiveParallax * size.width * 0.22f
+                            }
+                    ) {
+                        AnimatedContent(
+                            targetState = state.activeTab,
+                            transitionSpec = {
+                                fadeIn(MotionTokens.fastFadeSpring()) togetherWith fadeOut(MotionTokens.fastFadeSpring())
+                            },
+                            label = "tabCrossfade"
+                        ) { tab ->
+                            when (tab) {
+                                "home" -> HomeScreen(state, primaryInk, canvasBg)
+                                "new" -> NewScreen(state, primaryInk, canvasBg)
+                                "radio" -> RadioScreen(state, primaryInk, canvasBg)
+                                "search" -> SearchScreen(state, primaryInk, canvasBg)
+                                else -> LibraryScreen(state, primaryInk, canvasBg)
+                            }
+                        }
+
+                        if (detailParallax > 0.01f) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black.copy(alpha = 0.18f * detailParallax))
+                            )
+                        }
+                    }
+
+                    // Full-bleed Album Detail Overlay — iOS horizontal push + live left-edge swipe-back
+                    AnimatedVisibility(
+                        visible = activeAlbum != null && activeArtist == null,
+                        enter = slideInHorizontally(
+                            initialOffsetX = { it },
+                            animationSpec = MotionTokens.nowPlayingSpring()
+                        ),
+                        exit = slideOutHorizontally(
+                            targetOffsetX = { it },
+                            animationSpec = MotionTokens.nowPlayingSpring()
+                        )
+                    ) {
+                        if (activeAlbum != null) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer { translationX = detailEdgeDragX.value.coerceAtLeast(0f) }
+                                    .pointerInput(activeAlbum.id) {
+                                        var startedAtEdge = false
+                                        detectHorizontalDragGestures(
+                                            onDragStart = { offset -> startedAtEdge = offset.x < 96f },
+                                            onHorizontalDrag = { _, dragAmount ->
+                                                if (startedAtEdge) {
+                                                    val next = (detailEdgeDragX.value + dragAmount).coerceAtLeast(0f)
+                                                    scope.launch { detailEdgeDragX.snapTo(next) }
+                                                }
+                                            },
+                                            onDragEnd = {
+                                                if (startedAtEdge && detailEdgeDragX.value > 180f) {
+                                                    state.activeAlbumId = null
+                                                } else {
+                                                    scope.launch { detailEdgeDragX.animateTo(0f, MotionTokens.glassBackdropSpring()) }
+                                                }
+                                                startedAtEdge = false
+                                            },
+                                            onDragCancel = {
+                                                scope.launch { detailEdgeDragX.animateTo(0f, MotionTokens.glassBackdropSpring()) }
+                                                startedAtEdge = false
+                                            }
+                                        )
+                                    }
+                            ) {
+                                FullBleedAlbumScreen(
+                                    album = activeAlbum,
+                                    state = state,
+                                    onBack = { state.activeAlbumId = null }
+                                )
+                            }
+                        }
+                    }
+
+                    // Full-bleed Artist Overlay — iOS horizontal push + live left-edge swipe-back
+                    AnimatedVisibility(
+                        visible = activeArtist != null,
+                        enter = slideInHorizontally(
+                            initialOffsetX = { it },
+                            animationSpec = MotionTokens.nowPlayingSpring()
+                        ),
+                        exit = slideOutHorizontally(
+                            targetOffsetX = { it },
+                            animationSpec = MotionTokens.nowPlayingSpring()
+                        )
+                    ) {
+                        if (activeArtist != null) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer { translationX = detailEdgeDragX.value.coerceAtLeast(0f) }
+                                    .pointerInput(activeArtist.id) {
+                                        var startedAtEdge = false
+                                        detectHorizontalDragGestures(
+                                            onDragStart = { offset -> startedAtEdge = offset.x < 96f },
+                                            onHorizontalDrag = { _, dragAmount ->
+                                                if (startedAtEdge) {
+                                                    val next = (detailEdgeDragX.value + dragAmount).coerceAtLeast(0f)
+                                                    scope.launch { detailEdgeDragX.snapTo(next) }
+                                                }
+                                            },
+                                            onDragEnd = {
+                                                if (startedAtEdge && detailEdgeDragX.value > 180f) {
+                                                    state.activeArtistId = null
+                                                } else {
+                                                    scope.launch { detailEdgeDragX.animateTo(0f, MotionTokens.glassBackdropSpring()) }
+                                                }
+                                                startedAtEdge = false
+                                            },
+                                            onDragCancel = {
+                                                scope.launch { detailEdgeDragX.animateTo(0f, MotionTokens.glassBackdropSpring()) }
+                                                startedAtEdge = false
+                                            }
+                                        )
+                                    }
+                            ) {
+                                FullBleedArtistScreen(
+                                    artist = activeArtist,
+                                    state = state,
+                                    onBack = { state.activeArtistId = null }
+                                )
+                            }
+                        }
+                    }
                 }
 
-                // Full-bleed Album Detail Overlay (1000142486.png)
+                // Floating Continuous Morphing Liquid Glass Bottom Chrome (participates in SharedTransitionLayout!)
                 AnimatedVisibility(
-                    visible = activeAlbum != null && activeArtist == null,
-                    enter = scaleIn(initialScale = 0.88f, animationSpec = MotionTokens.glassBackdropSpring()) + fadeIn(MotionTokens.fastFadeSpring()),
-                    exit = scaleOut(targetScale = 0.90f, animationSpec = MotionTokens.nowPlayingSpring()) + fadeOut(MotionTokens.fastFadeSpring())
+                    visible = !state.nowPlayingExpanded,
+                    enter = fadeIn(MotionTokens.fastFadeSpring()),
+                    exit = fadeOut(MotionTokens.fastFadeSpring()),
+                    modifier = Modifier.align(Alignment.BottomCenter)
                 ) {
-                    if (activeAlbum != null) {
-                        FullBleedAlbumScreen(
-                            album = activeAlbum,
-                            state = state,
-                            onBack = { state.activeAlbumId = null }
+                    MorphingAppleBottomChrome(
+                        state = state,
+                        isLightGlass = isLightGlass,
+                        sharedTransitionScope = this@SharedTransitionLayout,
+                        animatedVisibilityScope = this@AnimatedVisibility
+                    )
+                }
+
+                // Toast pill
+                AnimatedVisibility(
+                    visible = state.toastMessage != null,
+                    enter = fadeIn(MotionTokens.fastFadeSpring()) + scaleIn(initialScale = 0.9f, animationSpec = MotionTokens.glassPulseSpring()),
+                    exit = fadeOut(MotionTokens.fastFadeSpring()),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(top = 12.dp)
+                ) {
+                    LiquidGlassSurface(
+                        isLightGlass = isLightGlass,
+                        shape = RoundedCornerShape(999.dp)
+                    ) {
+                        Text(
+                            text = state.toastMessage.orEmpty(),
+                            color = if (isLightGlass) Color(0xFF111114) else Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                         )
                     }
                 }
 
-                // Full-bleed Artist Overlay (1000142487.jpg)
-                AnimatedVisibility(
-                    visible = activeArtist != null,
-                    enter = scaleIn(initialScale = 0.88f, animationSpec = MotionTokens.glassBackdropSpring()) + fadeIn(MotionTokens.fastFadeSpring()),
-                    exit = scaleOut(targetScale = 0.90f, animationSpec = MotionTokens.nowPlayingSpring()) + fadeOut(MotionTokens.fastFadeSpring())
-                ) {
-                    if (activeArtist != null) {
-                        FullBleedArtistScreen(
-                            artist = activeArtist,
-                            state = state,
-                            onBack = { state.activeArtistId = null }
-                        )
-                    }
-                }
-            }
-
-            // Floating Morphing Liquid Glass Bottom Chrome
-            MorphingAppleBottomChrome(
-                state = state,
-                isLightGlass = isLightGlass,
-                modifier = Modifier.align(Alignment.BottomCenter)
-            )
-
-            // Toast pill
-            AnimatedVisibility(
-                visible = state.toastMessage != null,
-                enter = fadeIn(MotionTokens.fastFadeSpring()) + scaleIn(initialScale = 0.9f, animationSpec = MotionTokens.glassPulseSpring()),
-                exit = fadeOut(MotionTokens.fastFadeSpring()),
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .statusBarsPadding()
-                    .padding(top = 12.dp)
-            ) {
-                LiquidGlassSurface(
-                    isLightGlass = isLightGlass,
-                    shape = RoundedCornerShape(999.dp)
-                ) {
-                    Text(
-                        text = state.toastMessage.orEmpty(),
-                        color = if (isLightGlass) Color(0xFF111114) else Color.White,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                // Subtle dim scrim on main app layer as Now Playing morphs open
+                if (sheetDepthTarget > 0.01f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.28f * sheetDepthTarget))
                     )
                 }
             }
 
-            // Full-Screen Now Playing Sheet (with Word-by-Word Lyrics & Elastic Sliders)
-            NowPlayingSheetOverlay(state = state)
+            // Full-Screen Now Playing Sheet — Continuous Shared-Bounds Morph from MiniPlayer Pill!
+            AnimatedVisibility(
+                visible = state.nowPlayingExpanded,
+                enter = fadeIn(MotionTokens.fastFadeSpring()),
+                exit = fadeOut(MotionTokens.fastFadeSpring())
+            ) {
+                NowPlayingSheetOverlay(
+                    state = state,
+                    sharedTransitionScope = this@SharedTransitionLayout,
+                    animatedVisibilityScope = this@AnimatedVisibility,
+                    onDragProgressChanged = { npDragProgress = it }
+                )
+            }
 
             // 1:1 Morphing Liquid Glass Context Menu (1000142486.png)
             LiquidGlassContextMenuOverlay(

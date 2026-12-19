@@ -2,6 +2,10 @@ package com.skray9403.iosmusic.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -89,60 +93,86 @@ import com.skray9403.iosmusic.ui.theme.MotionTokens
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-fun NowPlayingSheetOverlay(state: AppleMusicState) {
+fun NowPlayingSheetOverlay(
+    state: AppleMusicState,
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
+    onDragProgressChanged: (Float) -> Unit = {}
+) {
     val scope = rememberCoroutineScope()
     val dragOffsetY = remember { Animatable(0f) }
 
     LaunchedEffect(state.nowPlayingExpanded) {
-        if (state.nowPlayingExpanded) dragOffsetY.snapTo(0f)
+        if (state.nowPlayingExpanded) {
+            dragOffsetY.snapTo(0f)
+            onDragProgressChanged(0f)
+        }
     }
 
-    AnimatedVisibility(
-        visible = state.nowPlayingExpanded,
-        enter = slideInVertically(
-            initialOffsetY = { it },
-            animationSpec = MotionTokens.nowPlayingSpring()
-        ) + fadeIn(MotionTokens.fastFadeSpring()),
-        exit = slideOutVertically(
-            targetOffsetY = { it },
-            animationSpec = MotionTokens.nowPlayingSpring()
-        ) + fadeOut(MotionTokens.fastFadeSpring())
-    ) {
-        val cornerRadius = ((dragOffsetY.value / 140f).coerceIn(0f, 1f) * 38f).dp
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    translationY = dragOffsetY.value.coerceAtLeast(0f)
-                }
-                .clip(RoundedCornerShape(topStart = cornerRadius, topEnd = cornerRadius))
-                .pointerInput(Unit) {
-                    detectVerticalDragGestures(
-                        onVerticalDrag = { _, dragAmount ->
-                            val next = (dragOffsetY.value + dragAmount).coerceAtLeast(0f)
-                            scope.launch { dragOffsetY.snapTo(next) }
-                        },
-                        onDragEnd = {
-                            if (dragOffsetY.value > 220f) {
-                                state.nowPlayingExpanded = false
-                            } else {
-                                scope.launch { dragOffsetY.animateTo(0f, MotionTokens.glassBackdropSpring()) }
-                            }
-                        },
-                        onDragCancel = {
-                            scope.launch { dragOffsetY.animateTo(0f, MotionTokens.glassBackdropSpring()) }
-                        }
-                    )
-                }
-        ) {
-            NowPlayingContent(state = state)
+    val cornerRadius = ((dragOffsetY.value / 140f).coerceIn(0f, 1f) * 38f).dp
+    val sharedContainerMod = if (sharedTransitionScope != null && animatedVisibilityScope != null) {
+        with(sharedTransitionScope) {
+            Modifier.sharedBounds(
+                sharedContentState = rememberSharedContentState(key = "np_container"),
+                animatedVisibilityScope = animatedVisibilityScope,
+                boundsTransform = { _, _ -> MotionTokens.nowPlayingSpring() },
+                clipInOverlayDuringTransition = OverlayClip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
+            )
         }
+    } else Modifier
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(sharedContainerMod)
+            .graphicsLayer {
+                translationY = dragOffsetY.value.coerceAtLeast(0f)
+            }
+            .clip(RoundedCornerShape(topStart = cornerRadius, topEnd = cornerRadius))
+            .pointerInput(Unit) {
+                detectVerticalDragGestures(
+                    onVerticalDrag = { _, dragAmount ->
+                        val next = (dragOffsetY.value + dragAmount).coerceAtLeast(0f)
+                        scope.launch { dragOffsetY.snapTo(next) }
+                        onDragProgressChanged((next / 480f).coerceIn(0f, 1f))
+                    },
+                    onDragEnd = {
+                        if (dragOffsetY.value > 200f) {
+                            onDragProgressChanged(1f)
+                            state.nowPlayingExpanded = false
+                        } else {
+                            scope.launch {
+                                dragOffsetY.animateTo(0f, MotionTokens.glassBackdropSpring())
+                                onDragProgressChanged(0f)
+                            }
+                        }
+                    },
+                    onDragCancel = {
+                        scope.launch {
+                            dragOffsetY.animateTo(0f, MotionTokens.glassBackdropSpring())
+                            onDragProgressChanged(0f)
+                        }
+                    }
+                )
+            }
+    ) {
+        NowPlayingContent(
+            state = state,
+            outerSharedScope = sharedTransitionScope,
+            outerAnimatedScope = animatedVisibilityScope
+        )
     }
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-private fun NowPlayingContent(state: AppleMusicState) {
+private fun NowPlayingContent(
+    state: AppleMusicState,
+    outerSharedScope: SharedTransitionScope? = null,
+    outerAnimatedScope: AnimatedVisibilityScope? = null
+) {
     val track = state.currentTrack
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -171,18 +201,34 @@ private fun NowPlayingContent(state: AppleMusicState) {
                     .clickable { state.nowPlayingExpanded = false }
             )
 
-            AnimatedContent(
-                targetState = state.npSubView,
-                transitionSpec = {
-                    fadeIn(MotionTokens.fastFadeSpring()) togetherWith fadeOut(MotionTokens.fastFadeSpring())
-                },
-                modifier = Modifier.weight(1f),
-                label = "npSubViewMorph"
-            ) { subView ->
-                when (subView) {
-                    NowPlayingSubView.ARTWORK -> NowPlayingArtworkPane(state)
-                    NowPlayingSubView.LYRICS -> NowPlayingWordLyricsPane(state)
-                    NowPlayingSubView.QUEUE -> NowPlayingQueuePane(state)
+            SharedTransitionLayout(modifier = Modifier.weight(1f)) {
+                AnimatedContent(
+                    targetState = state.npSubView,
+                    transitionSpec = {
+                        fadeIn(MotionTokens.fastFadeSpring()) togetherWith fadeOut(MotionTokens.fastFadeSpring())
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                    label = "npSubViewMorph"
+                ) { subView ->
+                    when (subView) {
+                        NowPlayingSubView.ARTWORK -> NowPlayingArtworkPane(
+                            state = state,
+                            subSharedScope = this@SharedTransitionLayout,
+                            subAnimScope = this@AnimatedContent,
+                            outerSharedScope = outerSharedScope,
+                            outerAnimatedScope = outerAnimatedScope
+                        )
+                        NowPlayingSubView.LYRICS -> NowPlayingWordLyricsPane(
+                            state = state,
+                            subSharedScope = this@SharedTransitionLayout,
+                            subAnimScope = this@AnimatedContent
+                        )
+                        NowPlayingSubView.QUEUE -> NowPlayingQueuePane(
+                            state = state,
+                            subSharedScope = this@SharedTransitionLayout,
+                            subAnimScope = this@AnimatedContent
+                        )
+                    }
                 }
             }
 
@@ -195,8 +241,15 @@ private fun NowPlayingContent(state: AppleMusicState) {
     }
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-private fun NowPlayingArtworkPane(state: AppleMusicState) {
+private fun NowPlayingArtworkPane(
+    state: AppleMusicState,
+    subSharedScope: SharedTransitionScope,
+    subAnimScope: AnimatedVisibilityScope,
+    outerSharedScope: SharedTransitionScope? = null,
+    outerAnimatedScope: AnimatedVisibilityScope? = null
+) {
     val track = state.currentTrack
     val scope = rememberCoroutineScope()
     val swipeX = remember { Animatable(0f) }
@@ -251,10 +304,29 @@ private fun NowPlayingArtworkPane(state: AppleMusicState) {
                     )
                 }
         ) {
+            val outerArtMod = if (outerSharedScope != null && outerAnimatedScope != null) {
+                with(outerSharedScope) {
+                    Modifier.sharedElement(
+                        sharedContentState = rememberSharedContentState(key = "np_artwork_${track.id}"),
+                        animatedVisibilityScope = outerAnimatedScope,
+                        boundsTransform = { _, _ -> MotionTokens.nowPlayingSpring() }
+                    )
+                }
+            } else Modifier
+            val innerArtMod = with(subSharedScope) {
+                Modifier.sharedElement(
+                    sharedContentState = rememberSharedContentState(key = "np_sub_art"),
+                    animatedVisibilityScope = subAnimScope,
+                    boundsTransform = { _, _ -> MotionTokens.nowPlayingSpring() }
+                )
+            }
             AlbumArtwork(
                 seed = track.seed,
                 shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(outerArtMod)
+                    .then(innerArtMod)
             )
         }
 
@@ -351,9 +423,13 @@ private fun NowPlayingArtworkPane(state: AppleMusicState) {
  * - Word-by-word glowing karaoke fill with active-word vertical lift + depth-of-field blur on distant lines
  * - Apple Music Sing vertical glass slider overlay
  */
-@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class, ExperimentalSharedTransitionApi::class)
 @Composable
-private fun NowPlayingWordLyricsPane(state: AppleMusicState) {
+private fun NowPlayingWordLyricsPane(
+    state: AppleMusicState,
+    subSharedScope: SharedTransitionScope,
+    subAnimScope: AnimatedVisibilityScope
+) {
     val track = state.currentTrack
     val lyrics = track.lyrics
     val listState = rememberLazyListState()
@@ -374,11 +450,19 @@ private fun NowPlayingWordLyricsPane(state: AppleMusicState) {
                 .padding(horizontal = 24.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val subArtMod = with(subSharedScope) {
+                Modifier.sharedElement(
+                    sharedContentState = rememberSharedContentState(key = "np_sub_art"),
+                    animatedVisibilityScope = subAnimScope,
+                    boundsTransform = { _, _ -> MotionTokens.nowPlayingSpring() }
+                )
+            }
             AlbumArtwork(
                 seed = track.seed,
                 shape = RoundedCornerShape(8.dp),
                 modifier = Modifier
                     .size(46.dp)
+                    .then(subArtMod)
                     .clickable { state.npSubView = NowPlayingSubView.ARTWORK }
             )
             Spacer(Modifier.width(12.dp))
@@ -523,60 +607,62 @@ private fun NowPlayingWordLyricsPane(state: AppleMusicState) {
                 }
             }
 
-            // Apple Music Sing vertical vocal attenuation glass slider (1000142483.jpg)
+            // Apple Music Sing morphing vertical vocal attenuation glass slider (1000142483.jpg)
+            val singWidth by animateDpAsState(
+                targetValue = if (state.showSingSlider) 38.dp else 40.dp,
+                animationSpec = MotionTokens.glassPulseSpring(),
+                label = "singW"
+            )
+            val singHeight by animateDpAsState(
+                targetValue = if (state.showSingSlider) 118.dp else 40.dp,
+                animationSpec = MotionTokens.glassBackdropSpring(),
+                label = "singH"
+            )
+            val singFillAlpha by animateFloatAsState(
+                targetValue = if (state.showSingSlider) 1f else 0f,
+                animationSpec = MotionTokens.fastFadeSpring(),
+                label = "singFillAlpha"
+            )
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = 20.dp, bottom = 14.dp)
             ) {
-                if (state.showSingSlider) {
-                    var sliderHeightPx by remember { mutableFloatStateOf(1f) }
-                    Box(
-                        modifier = Modifier
-                            .width(38.dp)
-                            .height(118.dp)
-                            .clip(RoundedCornerShape(19.dp))
-                            .background(Color.White.copy(alpha = 0.28f))
-                            .border(0.75.dp, Color.White.copy(alpha = 0.42f), RoundedCornerShape(19.dp))
-                            .onSizeChanged { sliderHeightPx = it.height.toFloat().coerceAtLeast(1f) }
-                            .pointerInput(Unit) {
+                var sliderHeightPx by remember { mutableFloatStateOf(1f) }
+                Box(
+                    modifier = Modifier
+                        .width(singWidth)
+                        .height(singHeight)
+                        .iosPressScale(0.92f)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Color.White.copy(alpha = if (state.showSingSlider) 0.28f else 0.22f))
+                        .border(0.75.dp, Color.White.copy(alpha = 0.42f), RoundedCornerShape(20.dp))
+                        .onSizeChanged { sliderHeightPx = it.height.toFloat().coerceAtLeast(1f) }
+                        .pointerInput(state.showSingSlider) {
+                            if (state.showSingSlider) {
                                 detectVerticalDragGestures { change, _ ->
                                     state.vocalLevel = (1f - change.position.y / sliderHeightPx).coerceIn(0.1f, 1f)
                                 }
                             }
-                            .clickable { state.showSingSlider = false },
-                        contentAlignment = Alignment.BottomCenter
-                    ) {
+                        }
+                        .clickable { state.showSingSlider = !state.showSingSlider },
+                    contentAlignment = Alignment.BottomCenter
+                ) {
+                    if (singFillAlpha > 0.01f) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .fillMaxHeight(state.vocalLevel)
+                                .graphicsLayer { alpha = singFillAlpha }
                                 .background(Color.White.copy(alpha = 0.96f))
                         )
-                        IosSingMicIcon(
-                            tint = Color(0xFF1A1A1F),
-                            modifier = Modifier
-                                .padding(bottom = 10.dp)
-                                .size(20.dp)
-                        )
                     }
-                } else {
-                    Box(
+                    IosSingMicIcon(
+                        tint = if (state.showSingSlider) Color(0xFF1A1A1F) else Color.White,
                         modifier = Modifier
-                            .size(40.dp)
-                            .iosPressScale(0.88f)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.22f))
-                            .clickable { state.showSingSlider = true },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Mic,
-                            contentDescription = "Apple Music Sing",
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                            .padding(bottom = 10.dp)
+                            .size(20.dp)
+                    )
                 }
             }
         }
@@ -595,8 +681,13 @@ private fun NowPlayingWordLyricsPane(state: AppleMusicState) {
     }
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-private fun NowPlayingQueuePane(state: AppleMusicState) {
+private fun NowPlayingQueuePane(
+    state: AppleMusicState,
+    subSharedScope: SharedTransitionScope,
+    subAnimScope: AnimatedVisibilityScope
+) {
     val track = state.currentTrack
     Column(
         modifier = Modifier
@@ -607,11 +698,19 @@ private fun NowPlayingQueuePane(state: AppleMusicState) {
             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val subArtMod = with(subSharedScope) {
+                Modifier.sharedElement(
+                    sharedContentState = rememberSharedContentState(key = "np_sub_art"),
+                    animatedVisibilityScope = subAnimScope,
+                    boundsTransform = { _, _ -> MotionTokens.nowPlayingSpring() }
+                )
+            }
             AlbumArtwork(
                 seed = track.seed,
                 shape = RoundedCornerShape(8.dp),
                 modifier = Modifier
                     .size(46.dp)
+                    .then(subArtMod)
                     .clickable { state.npSubView = NowPlayingSubView.ARTWORK }
             )
             Spacer(Modifier.width(12.dp))

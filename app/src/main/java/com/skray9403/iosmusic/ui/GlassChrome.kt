@@ -4,6 +4,10 @@ import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.ui.unit.lerp
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -236,9 +240,9 @@ fun LiquidGlassSurface(
     }
 
     val resolvedTint = tintOverride ?: if (isLightGlass) {
-        Color(0xFFFFFFFF).copy(alpha = 0.48f)
+        Color(0xFFFFFFFF).copy(alpha = 0.38f)
     } else {
-        Color(0xFF1A1A20).copy(alpha = 0.42f)
+        Color(0xFF18181E).copy(alpha = 0.36f)
     }
 
     val borderBrush = if (isLightGlass) {
@@ -318,7 +322,7 @@ fun LiquidGlassSurface(
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .border(width = 0.85.dp, brush = borderBrush, shape = shape)
+                .border(width = 0.65.dp, brush = borderBrush, shape = shape)
         )
     }
 }
@@ -364,19 +368,38 @@ private val appleNavTabs = listOf(
 )
 
 /**
- * 1:1 iOS 26 Morphing Bottom Chrome:
- * - Expanded: 48dp Mini-Player pill + 8dp gap + 62dp 4-tab Liquid Glass capsule (draggable lens) + 62dp Search orb
- * - Scroll-Collapsed: Single compact row [Active Tab Orb] [Expanded Mini-Player Pill] [Search Orb]
+ * 1:1 iOS 26 Continuous Physical Morphing Bottom Chrome:
+ * Single layout tree driven by continuous spring collapseT (0f = expanded, 1f = collapsed) —
+ * NO crossfade swap!
+ * - MiniPlayer physically glides DOWN & narrows into the center gap between the Tab Orb and Search Orb.
+ * - 4-tab Liquid Glass capsule physically shrinks horizontally into the 54dp circular Active Tab Orb.
+ * - Detached Search Orb stays anchored on the right edge, smoothly scaling 62dp -> 54dp.
+ * - Participates in SharedTransitionLayout so MiniPlayer morphs directly into Full Now Playing.
  */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun MorphingAppleBottomChrome(
     state: AppleMusicState,
     isLightGlass: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null
 ) {
     val activeTabObj = appleNavTabs.firstOrNull { it.id == state.activeTab } ?: appleNavTabs.last()
+    val collapseT by animateFloatAsState(
+        targetValue = if (state.bottomChromeCollapsed) 1f else 0f,
+        animationSpec = MotionTokens.tabBarSettleSpring(),
+        label = "bottomChromeCollapseT"
+    )
 
-    Box(
+    val expandedMiniH = LayoutTokens.MusicMiniPlayerHeight // 48dp
+    val miniGap = LayoutTokens.MusicMiniPlayerGapAboveTab  // 8dp
+    val expandedTabH = LayoutTokens.TabBarHeight           // 62dp
+    val collapsedH = 54.dp
+    val orbGap = LayoutTokens.GlassActionGap               // 10dp
+    val totalHeight = expandedMiniH + miniGap + expandedTabH // 118dp
+
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
@@ -385,110 +408,94 @@ fun MorphingAppleBottomChrome(
                 end = LayoutTokens.TabBarHorizontalInset,
                 bottom = 10.dp
             )
+            .height(totalHeight)
     ) {
-        AnimatedContent(
-            targetState = state.bottomChromeCollapsed,
-            transitionSpec = {
-                (fadeIn(MotionTokens.fastFadeSpring()) + scaleIn(initialScale = 0.94f, animationSpec = MotionTokens.tabBarSettleSpring()))
-                    .togetherWith(
-                        fadeOut(MotionTokens.fastFadeSpring()) + scaleOut(targetScale = 0.94f, animationSpec = MotionTokens.tabBarSettleSpring())
-                    )
+        val fullW = maxWidth
+        val searchSize = lerp(LayoutTokens.PhotosDetachedSearchSize, collapsedH, collapseT)
+        val searchY = totalHeight - searchSize
+        val searchX = fullW - searchSize
+
+        // 1. Tab Bar Capsule -> Circular Active Tab Orb (physically shrinks from full tab width to 54dp circle)
+        val tabExpandedW = (fullW - LayoutTokens.PhotosDetachedSearchSize - orbGap).coerceAtLeast(collapsedH)
+        val tabW = lerp(tabExpandedW, collapsedH, collapseT)
+        val tabH = lerp(expandedTabH, collapsedH, collapseT)
+        val tabY = totalHeight - tabH
+
+        MorphingTabCapsule(
+            activeTab = state.activeTab,
+            activeTabObj = activeTabObj,
+            isLightGlass = isLightGlass,
+            collapseT = collapseT,
+            onExpandFromCollapsed = { state.bottomChromeCollapsed = false },
+            onSelectTab = { tabId ->
+                state.activeAlbumId = null
+                state.activeArtistId = null
+                state.activeTab = tabId
             },
-            label = "bottomChromeMorph"
-        ) { collapsed ->
-            if (collapsed) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    // Left circular tab orb — tap to morph back to full 4-tab bar
-                    LiquidGlassSurface(
-                        modifier = Modifier
-                            .size(54.dp)
-                            .iosPressScale(0.90f)
-                            .clickable { state.bottomChromeCollapsed = false },
-                        shape = CircleShape,
-                        isLightGlass = isLightGlass,
-                        refractStrength = 14f
-                    ) {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            if (activeTabObj.id == "radio") {
-                                IosRadioWavesIcon(tint = AppleMusicCatalog.appleRed, modifier = Modifier.size(22.dp))
-                            } else {
-                                Icon(
-                                    imageVector = activeTabObj.icon,
-                                    contentDescription = activeTabObj.label,
-                                    tint = AppleMusicCatalog.appleRed,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                        }
-                    }
+            modifier = Modifier
+                .offset(x = 0.dp, y = tabY)
+                .width(tabW)
+                .height(tabH)
+        )
 
-                    // Center compact Mini-Player pill
-                    AppleMiniPlayerPill(
-                        state = state,
-                        isLightGlass = isLightGlass,
-                        compact = true,
-                        modifier = Modifier.weight(1f)
-                    )
+        // 2. MiniPlayer Pill -> glides DOWN & narrows into center slot between Tab Orb & Search Orb
+        val miniX = lerp(0.dp, collapsedH + orbGap, collapseT)
+        val miniCollapsedW = (fullW - collapsedH * 2f - orbGap * 2f).coerceAtLeast(120.dp)
+        val miniW = lerp(fullW, miniCollapsedW, collapseT)
+        val miniH = lerp(expandedMiniH, collapsedH, collapseT)
+        val miniY = lerp(0.dp, totalHeight - collapsedH, collapseT)
 
-                    // Right detached Search orb
-                    LiquidGlassSurface(
-                        modifier = Modifier
-                            .size(54.dp)
-                            .iosPressScale(0.90f)
-                            .clickable {
-                                state.activeAlbumId = null
-                                state.activeArtistId = null
-                                state.activeTab = "search"
-                                state.bottomChromeCollapsed = false
-                            },
-                        shape = CircleShape,
-                        isLightGlass = isLightGlass,
-                        refractStrength = 14f
-                    ) {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.Search,
-                                contentDescription = "Search",
-                                tint = if (state.activeTab == "search") AppleMusicCatalog.appleRed
-                                else if (isLightGlass) Color(0xFF111114) else Color.White,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    }
-                }
-            } else {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    AppleMiniPlayerPill(
-                        state = state,
-                        isLightGlass = isLightGlass,
-                        compact = false,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(Modifier.height(LayoutTokens.MusicMiniPlayerGapAboveTab))
-                    AppleFloatingTabBarRow(
-                        activeTab = state.activeTab,
-                        isLightGlass = isLightGlass,
-                        onSelectTab = { tabId ->
-                            state.activeAlbumId = null
-                            state.activeArtistId = null
-                            state.activeTab = tabId
-                        }
-                    )
-                }
+        AppleMiniPlayerPill(
+            state = state,
+            isLightGlass = isLightGlass,
+            collapseT = collapseT,
+            sharedTransitionScope = sharedTransitionScope,
+            animatedVisibilityScope = animatedVisibilityScope,
+            modifier = Modifier
+                .offset(x = miniX, y = miniY)
+                .width(miniW)
+                .height(miniH)
+        )
+
+        // 3. Detached Search Orb -> anchored right, smoothly scales 62dp -> 54dp
+        val searchActive = state.activeTab == "search"
+        val inactiveInk = if (isLightGlass) Color(0xFF111114) else Color.White.copy(alpha = 0.88f)
+        LiquidGlassSurface(
+            modifier = Modifier
+                .offset(x = searchX, y = searchY)
+                .size(searchSize)
+                .iosPressScale(0.90f)
+                .clickable {
+                    state.activeAlbumId = null
+                    state.activeArtistId = null
+                    state.activeTab = "search"
+                    state.bottomChromeCollapsed = false
+                },
+            shape = CircleShape,
+            isLightGlass = isLightGlass,
+            specularBoost = searchActive,
+            refractStrength = 15f
+        ) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Rounded.Search,
+                    contentDescription = "Search",
+                    tint = if (searchActive) AppleMusicCatalog.appleRed else inactiveInk,
+                    modifier = Modifier.size(lerp(24.dp, 22.dp, collapseT))
+                )
             }
         }
     }
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun AppleMiniPlayerPill(
     state: AppleMusicState,
     isLightGlass: Boolean,
-    compact: Boolean,
+    collapseT: Float,
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
     modifier: Modifier = Modifier
 ) {
     val track = state.currentTrack
@@ -499,12 +506,33 @@ private fun AppleMiniPlayerPill(
     var nextTapCount by remember { mutableIntStateOf(0) }
     val ink = if (isLightGlass) Color(0xFF111114) else Color.White
 
+    val sharedContainerMod = if (sharedTransitionScope != null && animatedVisibilityScope != null) {
+        with(sharedTransitionScope) {
+            Modifier.sharedBounds(
+                sharedContentState = rememberSharedContentState(key = "np_container"),
+                animatedVisibilityScope = animatedVisibilityScope,
+                boundsTransform = { _, _ -> MotionTokens.nowPlayingSpring() },
+                clipInOverlayDuringTransition = OverlayClip(RoundedCornerShape(32.dp))
+            )
+        }
+    } else Modifier
+
+    val sharedArtMod = if (sharedTransitionScope != null && animatedVisibilityScope != null) {
+        with(sharedTransitionScope) {
+            Modifier.sharedElement(
+                sharedContentState = rememberSharedContentState(key = "np_artwork_${track.id}"),
+                animatedVisibilityScope = animatedVisibilityScope,
+                boundsTransform = { _, _ -> MotionTokens.nowPlayingSpring() }
+            )
+        }
+    } else Modifier
+
     LiquidGlassSurface(
         modifier = modifier
-            .height(if (compact) 54.dp else LayoutTokens.MusicMiniPlayerHeight)
+            .then(sharedContainerMod)
             .graphicsLayer {
                 translationX = dragX.value * 0.42f
-                translationY = dragY.coerceIn(-120f, 0f) * 0.35f
+                translationY = dragY.coerceIn(-120f, 0f) * 0.38f
             }
             .iosPressScale(0.97f)
             .pointerInput(track.id) {
@@ -520,16 +548,16 @@ private fun AppleMiniPlayerPill(
                     },
                     onDragEnd = {
                         when {
-                            dragY < -48f -> {
+                            dragY < -42f -> {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 state.nowPlayingExpanded = true
                             }
-                            dragX.value < -65f -> {
+                            dragX.value < -60f -> {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 nextTapCount++
                                 state.nextTrack(1)
                             }
-                            dragX.value > 65f -> {
+                            dragX.value > 60f -> {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 state.nextTrack(-1)
                             }
@@ -557,7 +585,9 @@ private fun AppleMiniPlayerPill(
             AlbumArtwork(
                 seed = track.seed,
                 shape = RoundedCornerShape(6.dp),
-                modifier = Modifier.size(LayoutTokens.MusicMiniPlayerArtSize)
+                modifier = Modifier
+                    .size(LayoutTokens.MusicMiniPlayerArtSize)
+                    .then(sharedArtMod)
             )
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -592,14 +622,16 @@ private fun AppleMiniPlayerPill(
                     modifier = Modifier.size(19.dp)
                 )
             }
-            if (!compact) {
+            val nextAlpha = (1f - collapseT * 2.2f).coerceIn(0f, 1f)
+            if (nextAlpha > 0.02f) {
                 IconButton(
                     onClick = {
                         nextTapCount++
                         state.nextTrack(1)
                     },
                     modifier = Modifier
-                        .size(LayoutTokens.MusicMiniPlayerTransportSize)
+                        .size(lerp(LayoutTokens.MusicMiniPlayerTransportSize, 0.dp, collapseT))
+                        .graphicsLayer { alpha = nextAlpha; scaleX = nextAlpha; scaleY = nextAlpha }
                         .iosPressScale(0.86f)
                 ) {
                     IosSkipGlyph(
@@ -615,30 +647,61 @@ private fun AppleMiniPlayerPill(
 }
 
 @Composable
-private fun AppleFloatingTabBarRow(
+private fun MorphingTabCapsule(
     activeTab: String,
+    activeTabObj: AppleNavTab,
     isLightGlass: Boolean,
-    onSelectTab: (String) -> Unit
+    collapseT: Float,
+    onExpandFromCollapsed: () -> Unit,
+    onSelectTab: (String) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val selectedIndex = appleNavTabs.indexOfFirst { it.id == activeTab }
-    val searchActive = activeTab == "search"
     val inactiveInk = if (isLightGlass) Color(0xFF111114) else Color.White.copy(alpha = 0.84f)
     var pillDragging by remember { mutableStateOf(false) }
+    var dragVelocity by remember { mutableFloatStateOf(0f) }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LayoutTokens.GlassActionGap)
+    LiquidGlassSurface(
+        modifier = modifier.then(
+            if (collapseT > 0.6f) Modifier.iosPressScale(0.90f).clickable(onClick = onExpandFromCollapsed)
+            else Modifier
+        ),
+        shape = RoundedCornerShape(999.dp),
+        isLightGlass = isLightGlass,
+        specularBoost = pillDragging,
+        refractStrength = 16f
     ) {
-        LiquidGlassSurface(
-            modifier = Modifier
-                .weight(1f)
-                .height(LayoutTokens.TabBarHeight),
-            shape = RoundedCornerShape(999.dp),
-            isLightGlass = isLightGlass,
-            specularBoost = pillDragging,
-            refractStrength = 16f
-        ) {
+        val expandedAlpha = (1f - collapseT * 2.4f).coerceIn(0f, 1f)
+        val collapsedAlpha = ((collapseT - 0.35f) / 0.65f).coerceIn(0f, 1f)
+
+        // Collapsed single-tab icon centered inside the circular orb
+        if (collapsedAlpha > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        alpha = collapsedAlpha
+                        val s = 0.78f + 0.22f * collapsedAlpha
+                        scaleX = s
+                        scaleY = s
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                when (activeTabObj.id) {
+                    "radio" -> IosRadioWavesIcon(tint = AppleMusicCatalog.appleRed, modifier = Modifier.size(22.dp))
+                    "library" -> IosAlbumsStackIcon(tint = AppleMusicCatalog.appleRed, modifier = Modifier.size(21.dp))
+                    else -> Icon(
+                        imageVector = activeTabObj.icon,
+                        contentDescription = activeTabObj.label,
+                        tint = AppleMusicCatalog.appleRed,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+        }
+
+        // Expanded 4-tab bar with velocity-stretched draggable Liquid Glass lens
+        if (expandedAlpha > 0.01f) {
             val haptic = LocalHapticFeedback.current
             var pillWidthPx by remember { mutableFloatStateOf(1f) }
             var dragX by remember { mutableFloatStateOf(0f) }
@@ -647,18 +710,21 @@ private fun AppleFloatingTabBarRow(
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
+                    .graphicsLayer { alpha = expandedAlpha }
                     .padding(4.dp)
                     .onSizeChanged { pillWidthPx = it.width.toFloat().coerceAtLeast(1f) }
                     .pointerInput(appleNavTabs.size) {
                         detectHorizontalDragGestures(
                             onDragStart = { offset ->
                                 pillDragging = true
+                                dragVelocity = 0f
                                 dragX = offset.x.coerceIn(0f, pillWidthPx)
                                 val idx = ((dragX / pillWidthPx) * appleNavTabs.size).toInt().coerceIn(0, appleNavTabs.lastIndex)
                                 lastHoveredIdx = idx
                                 onSelectTab(appleNavTabs[idx].id)
                             },
-                            onHorizontalDrag = { change, _ ->
+                            onHorizontalDrag = { change, dragAmount ->
+                                dragVelocity = dragAmount
                                 dragX = change.position.x.coerceIn(0f, pillWidthPx)
                                 val idx = ((dragX / pillWidthPx) * appleNavTabs.size).toInt().coerceIn(0, appleNavTabs.lastIndex)
                                 if (idx != lastHoveredIdx) {
@@ -667,19 +733,26 @@ private fun AppleFloatingTabBarRow(
                                     onSelectTab(appleNavTabs[idx].id)
                                 }
                             },
-                            onDragEnd = { pillDragging = false },
-                            onDragCancel = { pillDragging = false }
+                            onDragEnd = {
+                                pillDragging = false
+                                dragVelocity = 0f
+                            },
+                            onDragCancel = {
+                                pillDragging = false
+                                dragVelocity = 0f
+                            }
                         )
                     }
             ) {
                 val tabWidth = maxWidth / appleNavTabs.size
+                val velStretch = (abs(dragVelocity) * 0.008f).coerceAtMost(0.18f)
                 val lensScaleX by animateFloatAsState(
-                    targetValue = if (pillDragging) 1.13f else 1f,
+                    targetValue = if (pillDragging) 1.13f + velStretch else 1f,
                     animationSpec = MotionTokens.glassPulseSpring(),
                     label = "lensScaleX"
                 )
                 val lensScaleY by animateFloatAsState(
-                    targetValue = if (pillDragging) 1.08f else 1f,
+                    targetValue = if (pillDragging) (1.07f - velStretch * 0.45f).coerceAtLeast(0.96f) else 1f,
                     animationSpec = MotionTokens.glassPulseSpring(),
                     label = "lensScaleY"
                 )
@@ -695,7 +768,7 @@ private fun AppleFloatingTabBarRow(
                         animationSpec = if (pillDragging) MotionTokens.tabBarTrackingSpring() else MotionTokens.tabBarSettleSpring(),
                         label = "lensOffset"
                     )
-                    // _UILiquidLensView refractive oval bubble
+                    // _UILiquidLensView refractive oval bubble with velocity stretch
                     Box(
                         modifier = Modifier
                             .offset(x = capsuleOffset)
@@ -710,8 +783,8 @@ private fun AppleFloatingTabBarRow(
                             .background(
                                 Brush.verticalGradient(
                                     if (isLightGlass) listOf(
-                                        Color.Black.copy(alpha = if (pillDragging) 0.10f else 0.06f),
-                                        Color.Black.copy(alpha = if (pillDragging) 0.14f else 0.09f)
+                                        Color.Black.copy(alpha = if (pillDragging) 0.09f else 0.055f),
+                                        Color.Black.copy(alpha = if (pillDragging) 0.13f else 0.085f)
                                     ) else listOf(
                                         Color.White.copy(alpha = if (pillDragging) 0.34f else 0.22f),
                                         Color.White.copy(alpha = if (pillDragging) 0.14f else 0.10f),
@@ -720,14 +793,14 @@ private fun AppleFloatingTabBarRow(
                                 )
                             )
                             .border(
-                                width = 0.9.dp,
+                                width = 0.75.dp,
                                 brush = Brush.verticalGradient(
                                     if (isLightGlass) listOf(
                                         Color.White.copy(alpha = 0.94f),
-                                        Color.Black.copy(alpha = 0.08f)
+                                        Color.Black.copy(alpha = 0.07f)
                                     ) else listOf(
-                                        Color.White.copy(alpha = if (pillDragging) 0.78f else 0.50f),
-                                        Color.White.copy(alpha = 0.16f)
+                                        Color.White.copy(alpha = if (pillDragging) 0.78f else 0.48f),
+                                        Color.White.copy(alpha = 0.14f)
                                     )
                                 ),
                                 shape = LayoutTokens.TabLensShape
@@ -743,41 +816,41 @@ private fun AppleFloatingTabBarRow(
                             label = "tabTint"
                         )
                         val iconScale by animateFloatAsState(
-                            targetValue = if (pillDragging && idx == lastHoveredIdx) 1.16f else if (active) 1.04f else 1f,
-                            animationSpec = MotionTokens.bouncyGlyphSpring(),
+                            targetValue = if (pillDragging && lastHoveredIdx == idx) 1.15f else if (active) 1.04f else 1f,
+                            animationSpec = MotionTokens.glassPulseSpring(),
                             label = "tabIconScale"
                         )
                         Column(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .clip(LayoutTokens.TabLensShape)
-                                .iosPressScale(0.92f)
-                                .clickable { onSelectTab(tab.id) },
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) { onSelectTab(tab.id) },
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            if (tab.id == "radio") {
-                                IosRadioWavesIcon(
+                            when (tab.id) {
+                                "radio" -> IosRadioWavesIcon(
                                     tint = tint,
                                     modifier = Modifier
                                         .size(22.dp)
-                                        .graphicsLayer {
-                                            scaleX = iconScale
-                                            scaleY = iconScale
-                                        }
+                                        .graphicsLayer { scaleX = iconScale; scaleY = iconScale }
                                 )
-                            } else {
-                                Icon(
+                                "library" -> IosAlbumsStackIcon(
+                                    tint = tint,
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .graphicsLayer { scaleX = iconScale; scaleY = iconScale }
+                                )
+                                else -> Icon(
                                     imageVector = tab.icon,
                                     contentDescription = tab.label,
                                     tint = tint,
                                     modifier = Modifier
                                         .size(21.dp)
-                                        .graphicsLayer {
-                                            scaleX = iconScale
-                                            scaleY = iconScale
-                                        }
+                                        .graphicsLayer { scaleX = iconScale; scaleY = iconScale }
                                 )
                             }
                             Spacer(Modifier.height(1.dp))
@@ -790,27 +863,6 @@ private fun AppleFloatingTabBarRow(
                         }
                     }
                 }
-            }
-        }
-
-        // Detached 62dp Search Orb (matches 1000142481.jpg 1:1)
-        LiquidGlassSurface(
-            modifier = Modifier
-                .size(LayoutTokens.PhotosDetachedSearchSize)
-                .iosPressScale(0.90f)
-                .clickable { onSelectTab("search") },
-            shape = CircleShape,
-            isLightGlass = isLightGlass,
-            specularBoost = searchActive,
-            refractStrength = 15f
-        ) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Rounded.Search,
-                    contentDescription = "Search",
-                    tint = if (searchActive) AppleMusicCatalog.appleRed else inactiveInk,
-                    modifier = Modifier.size(24.dp)
-                )
             }
         }
     }
@@ -891,12 +943,24 @@ fun LiquidGlassContextMenuOverlay(
                         else Color(0xFF1C1C22).copy(alpha = 0.68f)
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
-                            // Top 3-item quick action bar (Add | Favorite | Share)
+                            // Top 3-item quick action bar (Add | Favorite | Share) with live orb drag
+                            val menuHaptic = LocalHapticFeedback.current
+                            var quickRowWidthPx by remember { mutableFloatStateOf(1f) }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(74.dp)
-                                    .padding(horizontal = 8.dp),
+                                    .padding(horizontal = 8.dp)
+                                    .onSizeChanged { quickRowWidthPx = it.width.toFloat().coerceAtLeast(1f) }
+                                    .pointerInput(Unit) {
+                                        detectHorizontalDragGestures { change, _ ->
+                                            val idx = ((change.position.x / quickRowWidthPx) * 3f).toInt().coerceIn(0, 2)
+                                            if (idx != highlightedQuickIdx) {
+                                                highlightedQuickIdx = idx
+                                                menuHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            }
+                                        }
+                                    },
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceEvenly
                             ) {
