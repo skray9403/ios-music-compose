@@ -1,14 +1,20 @@
 package com.skray9403.iosmusic.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -28,12 +34,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Pause
@@ -42,9 +49,12 @@ import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.ThumbDownOffAlt
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
@@ -61,6 +71,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -91,6 +102,9 @@ fun SwipeableTrackRow(
     onQueueLater: () -> Unit,
     onToggleLike: () -> Unit,
     onMoreClick: () -> Unit,
+    trackNumber: Int? = null,
+    transparentBackdrop: Boolean = false,
+    showArtwork: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
@@ -100,178 +114,206 @@ fun SwipeableTrackRow(
     val maxRight = 240f
     val maxLeft = if (appMode == AppMode.APPLE_MUSIC) -200f else 0f
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 2.dp)
-            .clip(RoundedCornerShape(12.dp))
-    ) {
-        // Underlay swipe action indicator
-        if (offsetX.value > 8f) {
-            val isDeep = offsetX.value > 150f && appMode == AppMode.APPLE_MUSIC
-            val bg = when {
-                appMode == AppMode.SPOTIFY -> Color(0xFF1ED760)
-                isDeep -> Color(0xFFFF9F0A)
-                else -> Color(0xFF5E5CE6)
-            }
-            val label = when {
-                appMode == AppMode.SPOTIFY -> "Add to Queue"
-                isDeep -> "Play Next"
-                else -> "Play Later"
-            }
-            Row(
-                modifier = Modifier
-                    .matchParentSize()
-                    .background(bg)
-                    .padding(horizontal = 18.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Start
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.QueueMusic,
-                    contentDescription = label,
-                    tint = if (appMode == AppMode.SPOTIFY) Color.Black else Color.White,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = label,
-                    color = if (appMode == AppMode.SPOTIFY) Color.Black else Color.White,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp
-                )
-            }
-        } else if (offsetX.value < -8f && appMode == AppMode.APPLE_MUSIC) {
-            Row(
-                modifier = Modifier
-                    .matchParentSize()
-                    .background(Color(0xFFFA243C))
-                    .padding(horizontal = 18.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.End
-            ) {
-                Text(
-                    text = if (isLiked) "Unfavorite" else "Favorite",
-                    color = Color.White,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp
-                )
-                Spacer(Modifier.width(8.dp))
-                Icon(
-                    imageVector = if (isLiked) Icons.Rounded.StarBorder else Icons.Rounded.Star,
-                    contentDescription = "Favorite",
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-        }
-
-        // Foreground track row
-        Row(
+    Column(modifier = modifier.fillMaxWidth()) {
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .offset { IntOffset(offsetX.value.roundToInt(), 0) }
-                .clip(RoundedCornerShape(12.dp))
-                .background(if (isCurrent) Color.White.copy(alpha = 0.08f) else Color(0xFF0E0E12))
-                .iosPressScale(0.985f)
-                .pointerInput(track.id, appMode) {
-                    detectHorizontalDragGestures(
-                        onHorizontalDrag = { _, dragAmount ->
-                            scope.launch {
-                                val next = (offsetX.value + dragAmount).coerceIn(maxLeft, maxRight)
-                                offsetX.snapTo(next)
-                            }
-                        },
-                        onDragEnd = {
-                            val finalX = offsetX.value
-                            if (finalX > 110f) {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                if (appMode == AppMode.SPOTIFY || finalX > 150f) {
-                                    onQueueNext()
-                                } else {
-                                    onQueueLater()
-                                }
-                            } else if (finalX < -100f && appMode == AppMode.APPLE_MUSIC) {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onToggleLike()
-                            }
-                            scope.launch {
-                                offsetX.animateTo(
-                                    0f,
-                                    spring(dampingRatio = 0.74f, stiffness = 900f)
-                                )
-                            }
-                        },
-                        onDragCancel = {
-                            scope.launch {
-                                offsetX.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 900f))
-                            }
-                        }
+                .padding(horizontal = if (transparentBackdrop) 0.dp else 12.dp, vertical = if (transparentBackdrop) 0.dp else 2.dp)
+                .clip(if (transparentBackdrop) RoundedCornerShape(0.dp) else RoundedCornerShape(12.dp))
+        ) {
+            // Underlay swipe action indicator
+            if (offsetX.value > 8f) {
+                val isDeep = offsetX.value > 150f && appMode == AppMode.APPLE_MUSIC
+                val bg = when {
+                    appMode == AppMode.SPOTIFY -> Color(0xFF1ED760)
+                    isDeep -> Color(0xFFFF9F0A)
+                    else -> Color(0xFF5E5CE6)
+                }
+                val label = when {
+                    appMode == AppMode.SPOTIFY -> "Add to Queue"
+                    isDeep -> "Play Next"
+                    else -> "Play Later"
+                }
+                Row(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background(bg)
+                        .padding(horizontal = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Start
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.QueueMusic,
+                        contentDescription = label,
+                        tint = if (appMode == AppMode.SPOTIFY) Color.Black else Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = label,
+                        color = if (appMode == AppMode.SPOTIFY) Color.Black else Color.White,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp
                     )
                 }
-                .clickable { onPlay() }
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ProceduralAlbumArt(
-                seed = track.seed,
-                primary = track.primaryColor,
-                secondary = track.secondaryColor,
-                accent = track.accentColor,
-                cornerRadius = if (appMode == AppMode.APPLE_MUSIC) 8.dp else 4.dp,
-                modifier = Modifier.size(48.dp)
-            )
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            } else if (offsetX.value < -8f && appMode == AppMode.APPLE_MUSIC) {
+                Row(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background(Color(0xFFFA243C))
+                        .padding(horizontal = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.End
+                ) {
                     Text(
-                        text = track.title,
-                        color = if (isCurrent) accentColor else Color.White,
-                        fontSize = 15.sp,
-                        fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
+                        text = if (isLiked) "Unfavorite" else "Favorite",
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp
                     )
-                    if (track.explicit) {
-                        Spacer(Modifier.width(6.dp))
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(Color.White.copy(alpha = 0.18f))
-                                .padding(horizontal = 4.dp, vertical = 1.dp)
-                        ) {
-                            Text("E", color = Color.White.copy(alpha = 0.85f), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(8.dp))
+                    Icon(
+                        imageVector = if (isLiked) Icons.Rounded.StarBorder else Icons.Rounded.Star,
+                        contentDescription = "Favorite",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            // Foreground track row
+            val rowBg = when {
+                transparentBackdrop -> if (isCurrent) Color.White.copy(alpha = 0.12f) else Color.Transparent
+                isCurrent -> Color.White.copy(alpha = 0.08f)
+                else -> Color(0xFF0E0E12)
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .offset { IntOffset(offsetX.value.roundToInt(), 0) }
+                    .background(rowBg)
+                    .iosPressScale(0.988f)
+                    .pointerInput(track.id, appMode) {
+                        detectHorizontalDragGestures(
+                            onHorizontalDrag = { _, dragAmount ->
+                                scope.launch {
+                                    val next = (offsetX.value + dragAmount).coerceIn(maxLeft, maxRight)
+                                    offsetX.snapTo(next)
+                                }
+                            },
+                            onDragEnd = {
+                                val finalX = offsetX.value
+                                if (finalX > 110f) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    if (appMode == AppMode.SPOTIFY || finalX > 150f) {
+                                        onQueueNext()
+                                    } else {
+                                        onQueueLater()
+                                    }
+                                } else if (finalX < -100f && appMode == AppMode.APPLE_MUSIC) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onToggleLike()
+                                }
+                                scope.launch {
+                                    offsetX.animateTo(
+                                        0f,
+                                        spring(dampingRatio = 0.74f, stiffness = 900f)
+                                    )
+                                }
+                            },
+                            onDragCancel = {
+                                scope.launch {
+                                    offsetX.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 900f))
+                                }
+                            }
+                        )
+                    }
+                    .clickable { onPlay() }
+                    .padding(horizontal = if (transparentBackdrop) 18.dp else 10.dp, vertical = if (transparentBackdrop) 11.dp else 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (trackNumber != null) {
+                    Text(
+                        text = "$trackNumber",
+                        color = if (isCurrent) Color.White else Color.White.copy(alpha = 0.65f),
+                        fontSize = 15.sp,
+                        fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                        modifier = Modifier.width(26.dp)
+                    )
+                }
+                if (showArtwork) {
+                    ProceduralAlbumArt(
+                        seed = track.seed,
+                        primary = track.primaryColor,
+                        secondary = track.secondaryColor,
+                        accent = track.accentColor,
+                        cornerRadius = if (appMode == AppMode.APPLE_MUSIC) 8.dp else 4.dp,
+                        modifier = Modifier.size(48.dp)
+                    )
+                    Spacer(Modifier.width(12.dp))
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = track.title,
+                            color = if (isCurrent && !transparentBackdrop) accentColor
+                            else if (isCurrent && appMode == AppMode.SPOTIFY) Color(0xFF1ED760)
+                            else Color.White,
+                            fontSize = 15.sp,
+                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (track.explicit) {
+                            Spacer(Modifier.width(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(Color.White.copy(alpha = 0.22f))
+                                    .padding(horizontal = 4.dp, vertical = 1.dp)
+                            ) {
+                                Text("E", color = Color.White.copy(alpha = 0.9f), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
+                    if (!transparentBackdrop || appMode == AppMode.SPOTIFY) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = if (transparentBackdrop) track.artist else "${track.artist} · ${track.album}",
+                            color = Color.White.copy(alpha = 0.66f),
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = "${track.artist} · ${track.album}",
-                    color = Color.White.copy(alpha = 0.62f),
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (isLiked && !transparentBackdrop) {
+                    Icon(
+                        imageVector = if (appMode == AppMode.APPLE_MUSIC) Icons.Rounded.Star else Icons.Rounded.Favorite,
+                        contentDescription = "Liked",
+                        tint = accentColor,
+                        modifier = Modifier
+                            .padding(end = 4.dp)
+                            .size(16.dp)
+                    )
+                }
+                IconButton(onClick = onMoreClick, modifier = Modifier.size(34.dp)) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreHoriz,
+                        contentDescription = "More",
+                        tint = Color.White.copy(alpha = 0.78f),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
-            if (isLiked) {
-                Icon(
-                    imageVector = if (appMode == AppMode.APPLE_MUSIC) Icons.Rounded.Star else Icons.Rounded.Favorite,
-                    contentDescription = "Liked",
-                    tint = accentColor,
-                    modifier = Modifier
-                        .padding(end = 4.dp)
-                        .size(16.dp)
-                )
-            }
-            IconButton(onClick = onMoreClick, modifier = Modifier.size(36.dp)) {
-                Icon(
-                    imageVector = Icons.Rounded.MoreHoriz,
-                    contentDescription = "More",
-                    tint = Color.White.copy(alpha = 0.7f),
-                    modifier = Modifier.size(20.dp)
-                )
-            }
+        }
+        if (transparentBackdrop && appMode == AppMode.APPLE_MUSIC) {
+            HorizontalDivider(
+                color = Color.White.copy(alpha = 0.14f),
+                thickness = 0.6.dp,
+                modifier = Modifier.padding(start = 44.dp, end = 18.dp)
+            )
         }
     }
 }
@@ -280,6 +322,7 @@ fun SwipeableTrackRow(
 fun SwipeableMiniPlayer(
     state: MusicPlayerState,
     onExpand: () -> Unit,
+    compactPill: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val track = state.currentTrack
@@ -291,12 +334,15 @@ fun SwipeableMiniPlayer(
     val progress = (state.progressSec / track.durationSec.coerceAtLeast(1)).coerceIn(0f, 1f)
     val isApple = state.appMode == AppMode.APPLE_MUSIC
 
-    val shape = if (isApple) RoundedCornerShape(18.dp) else RoundedCornerShape(10.dp)
-    val bgTint = if (isApple) Color(0xFF1F1F26).copy(alpha = 0.88f) else track.miniTint
+    val shape = when {
+        compactPill -> RoundedCornerShape(999.dp)
+        isApple -> RoundedCornerShape(22.dp)
+        else -> RoundedCornerShape(10.dp)
+    }
+    val bgTint = if (isApple) Color(0xFF1C1C22).copy(alpha = 0.86f) else track.miniTint
 
     Box(
         modifier = modifier
-            .fillMaxWidth()
             .graphicsLayer {
                 translationX = dragX.value * 0.45f
                 translationY = (dragY.coerceIn(-120f, 0f)) * 0.35f
@@ -306,7 +352,9 @@ fun SwipeableMiniPlayer(
             .background(bgTint)
             .border(
                 width = 1.dp,
-                color = if (isApple) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.08f),
+                brush = Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = if (isApple) 0.28f else 0.12f), Color.White.copy(alpha = 0.06f))
+                ),
                 shape = shape
             )
             .pointerInput(track.id) {
@@ -350,7 +398,7 @@ fun SwipeableMiniPlayer(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    .padding(horizontal = if (compactPill) 10.dp else 10.dp, vertical = if (compactPill) 7.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 ProceduralAlbumArt(
@@ -358,15 +406,15 @@ fun SwipeableMiniPlayer(
                     primary = track.primaryColor,
                     secondary = track.secondaryColor,
                     accent = track.accentColor,
-                    cornerRadius = if (isApple) 10.dp else 6.dp,
-                    modifier = Modifier.size(42.dp)
+                    cornerRadius = if (compactPill) 10.dp else if (isApple) 10.dp else 6.dp,
+                    modifier = Modifier.size(if (compactPill) 36.dp else 42.dp)
                 )
                 Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = track.title,
                         color = Color.White,
-                        fontSize = 14.sp,
+                        fontSize = if (compactPill) 13.sp else 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -374,7 +422,7 @@ fun SwipeableMiniPlayer(
                     Text(
                         text = track.artist,
                         color = Color.White.copy(alpha = 0.68f),
-                        fontSize = 12.sp,
+                        fontSize = if (compactPill) 11.sp else 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -382,31 +430,30 @@ fun SwipeableMiniPlayer(
                 if (isApple) {
                     IconButton(
                         onClick = { state.isPlaying = !state.isPlaying },
-                        modifier = Modifier.size(38.dp).iosPressScale(0.86f)
+                        modifier = Modifier.size(34.dp).iosPressScale(0.86f)
                     ) {
                         Icon(
                             imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = "Play/Pause",
                             tint = Color.White,
-                            modifier = Modifier.size(26.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = { state.nextTrack(1) },
-                        modifier = Modifier.size(38.dp).iosPressScale(0.86f)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.FastForward,
-                            contentDescription = "Next",
-                            tint = Color.White,
                             modifier = Modifier.size(24.dp)
                         )
                     }
+                    if (!compactPill) {
+                        IconButton(
+                            onClick = { state.nextTrack(1) },
+                            modifier = Modifier.size(34.dp).iosPressScale(0.86f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.FastForward,
+                                contentDescription = "Next",
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
                 } else {
-                    IconButton(
-                        onClick = { },
-                        modifier = Modifier.size(36.dp)
-                    ) {
+                    IconButton(onClick = { }, modifier = Modifier.size(34.dp)) {
                         Icon(
                             imageVector = Icons.Rounded.Devices,
                             contentDescription = "Connect",
@@ -416,7 +463,7 @@ fun SwipeableMiniPlayer(
                     }
                     IconButton(
                         onClick = { state.isPlaying = !state.isPlaying },
-                        modifier = Modifier.size(38.dp).iosPressScale(0.86f)
+                        modifier = Modifier.size(36.dp).iosPressScale(0.86f)
                     ) {
                         Icon(
                             imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
@@ -447,6 +494,65 @@ fun SwipeableMiniPlayer(
 }
 
 private data class NavTabItem(val id: String, val label: String, val icon: ImageVector)
+
+@Composable
+fun AppleCollapsedBottomChrome(
+    state: MusicPlayerState,
+    accentColor: Color,
+    onExpandNowPlaying: () -> Unit,
+    onTapTabOrb: () -> Unit,
+    onTapSearchOrb: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    // 1:1 iOS 26.4 / iOS 27 single-row collapsed bottom chrome: [Active Tab Orb] [Mini-Player Pill] [Search Orb]
+    val activeIcon = when (state.activeTab) {
+        "new" -> Icons.Rounded.GridView
+        "radio" -> Icons.Rounded.Radio
+        "library" -> Icons.Rounded.LibraryMusic
+        else -> Icons.Rounded.Home
+    }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        LiquidGlassSurface(
+            modifier = Modifier
+                .size(52.dp)
+                .iosPressScale(0.88f)
+                .clickable { onTapTabOrb() },
+            shape = CircleShape,
+            tint = Color(0xFF1A1A22).copy(alpha = 0.84f)
+        ) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Icon(activeIcon, contentDescription = "Tabs", tint = Color.White, modifier = Modifier.size(22.dp))
+            }
+        }
+
+        SwipeableMiniPlayer(
+            state = state,
+            onExpand = onExpandNowPlaying,
+            compactPill = true,
+            modifier = Modifier.weight(1f)
+        )
+
+        LiquidGlassSurface(
+            modifier = Modifier
+                .size(52.dp)
+                .iosPressScale(0.88f)
+                .clickable { onTapSearchOrb() },
+            shape = CircleShape,
+            tint = if (state.activeTab == "search") accentColor.copy(alpha = 0.3f) else Color(0xFF1A1A22).copy(alpha = 0.84f)
+        ) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Search, contentDescription = "Search", tint = Color.White, modifier = Modifier.size(22.dp))
+            }
+        }
+    }
+}
 
 @Composable
 fun AppleLiquidGlassBottomBar(
@@ -575,7 +681,7 @@ fun SpotifyBottomBar(
             .fillMaxWidth()
             .background(
                 Brush.verticalGradient(
-                    listOf(Color(0xFF0A0A0D).copy(alpha = 0.88f), Color(0xFF0A0A0D))
+                    listOf(Color(0xFF0A0A0D).copy(alpha = 0.9f), Color(0xFF0A0A0D))
                 )
             )
             .navigationBarsPadding()
@@ -701,6 +807,161 @@ fun AppleAdaptiveSidebar(
     }
 }
 
+@Composable
+fun AppleLiquidGlassContextMenu(
+    track: DummyTrack?,
+    isLiked: Boolean,
+    accentColor: Color,
+    onDismiss: () -> Unit,
+    onQueueNext: (DummyTrack) -> Unit,
+    onQueueLater: (DummyTrack) -> Unit,
+    onToggleLike: (DummyTrack) -> Unit,
+    onOpenNowPlaying: (DummyTrack) -> Unit
+) {
+    // 1:1 iOS 27 Liquid Glass morphing context menu (Beta Profiles oh7AUmTWyAI)
+    AnimatedVisibility(
+        visible = track != null,
+        enter = fadeIn() + scaleIn(
+            initialScale = 0.45f,
+            transformOrigin = TransformOrigin(0.92f, 0.25f),
+            animationSpec = spring(dampingRatio = 0.72f, stiffness = 700f)
+        ),
+        exit = fadeOut() + scaleOut(
+            targetScale = 0.55f,
+            transformOrigin = TransformOrigin(0.92f, 0.25f),
+            animationSpec = spring(dampingRatio = 0.85f, stiffness = 900f)
+        )
+    ) {
+        if (track != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.28f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { onDismiss() }
+                    .padding(top = 156.dp, end = 16.dp),
+                contentAlignment = Alignment.TopEnd
+            ) {
+                LiquidGlassSurface(
+                    shape = RoundedCornerShape(26.dp),
+                    tint = Color(0xFF232028).copy(alpha = 0.76f),
+                    modifier = Modifier
+                        .width(248.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { }
+                ) {
+                    Column(modifier = Modifier.padding(vertical = 10.dp)) {
+                        // Top 3 quick-action buttons: Add, Favorite, Share (1:1 iOS 27)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly
+                        ) {
+                            GlassQuickOrb(Icons.Rounded.Add, "Add", Color.White) {
+                                onQueueLater(track)
+                                onDismiss()
+                            }
+                            GlassQuickOrb(
+                                icon = if (isLiked) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                label = "Favorite",
+                                tint = if (isLiked) accentColor else Color.White
+                            ) {
+                                onToggleLike(track)
+                                onDismiss()
+                            }
+                            GlassQuickOrb(Icons.Rounded.Share, "Share", Color.White) {
+                                onDismiss()
+                            }
+                        }
+
+                        HorizontalDivider(
+                            color = Color.White.copy(alpha = 0.14f),
+                            thickness = 0.6.dp,
+                            modifier = Modifier.padding(vertical = 6.dp)
+                        )
+
+                        GlassMenuRow(Icons.Rounded.PlaylistAdd, "Add to Playlist") { onDismiss() }
+                        GlassMenuRow(Icons.Rounded.QueueMusic, "Play Next") {
+                            onQueueNext(track)
+                            onDismiss()
+                        }
+                        GlassMenuRow(Icons.Rounded.PlaylistAdd, "Add to Queue") {
+                            onQueueLater(track)
+                            onDismiss()
+                        }
+                        GlassMenuRow(Icons.Rounded.Radio, "Create Station") { onDismiss() }
+
+                        HorizontalDivider(
+                            color = Color.White.copy(alpha = 0.14f),
+                            thickness = 0.6.dp,
+                            modifier = Modifier.padding(vertical = 4.dp)
+                        )
+
+                        GlassMenuRow(Icons.Rounded.Album, "Go to Album", subtitle = track.album) {
+                            onOpenNowPlaying(track)
+                            onDismiss()
+                        }
+                        GlassMenuRow(Icons.Rounded.Info, "View Credits") { onDismiss() }
+                        GlassMenuRow(Icons.Rounded.ThumbDownOffAlt, "Suggest Less") { onDismiss() }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlassQuickOrb(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .iosPressScale(0.88f)
+            .clickable { onClick() }
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+    ) {
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.height(3.dp))
+        Text(label, color = Color.White.copy(alpha = 0.9f), fontSize = 11.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun GlassMenuRow(
+    icon: ImageVector,
+    label: String,
+    subtitle: String? = null,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .iosPressScale(0.97f)
+            .clickable { onClick() }
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = label, tint = Color.White.copy(alpha = 0.92f), modifier = Modifier.size(19.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            if (subtitle != null) {
+                Text(subtitle, color = Color.White.copy(alpha = 0.56f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TrackActionsBottomSheet(
@@ -745,25 +1006,15 @@ fun TrackActionsBottomSheet(
             Spacer(Modifier.height(18.dp))
             SheetActionRow(
                 icon = Icons.Rounded.QueueMusic,
-                label = if (appMode == AppMode.APPLE_MUSIC) "Play Next" else "Add to Queue",
+                label = "Add to Queue",
                 tint = Color.White
             ) {
                 onQueueNext()
                 onDismiss()
             }
-            if (appMode == AppMode.APPLE_MUSIC) {
-                SheetActionRow(
-                    icon = Icons.Rounded.PlaylistAdd,
-                    label = "Play Later",
-                    tint = Color.White
-                ) {
-                    onQueueLater()
-                    onDismiss()
-                }
-            }
             SheetActionRow(
-                icon = if (isLiked) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                label = if (isLiked) "Remove from Favorites" else "Add to Favorites",
+                icon = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.StarBorder,
+                label = if (isLiked) "Remove from Liked Songs" else "Save to Liked Songs",
                 tint = if (isLiked) accentColor else Color.White
             ) {
                 onToggleLike()

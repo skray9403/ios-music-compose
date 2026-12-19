@@ -34,7 +34,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -109,7 +108,7 @@ import kotlin.math.roundToInt
 @Composable
 fun NowPlayingOverlay(
     state: MusicPlayerState,
-    isExpandedWidth: Boolean,
+    isLandscapeOrTablet: Boolean,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -160,8 +159,8 @@ fun NowPlayingOverlay(
             }
     ) {
         if (state.appMode == AppMode.APPLE_MUSIC) {
-            if (isExpandedWidth) {
-                AppleMusicTabletNowPlaying(state = state, onDismiss = onDismiss)
+            if (isLandscapeOrTablet) {
+                AppleMusicLandscapeBlendedNowPlaying(state = state, onDismiss = onDismiss)
             } else {
                 AppleMusicPhoneNowPlaying(state = state, onDismiss = onDismiss)
             }
@@ -183,7 +182,6 @@ private fun AppleMusicPhoneNowPlaying(
     val track = state.currentTrack
     val showFullArt = state.npSubView == NowPlayingSubView.ARTWORK && state.appleFullArt
 
-    // Subtle breathing zoom on full-bleed Apple Music artwork when playing
     val infiniteTransition = rememberInfiniteTransition(label = "appleArtBreath")
     val breathScale by infiniteTransition.animateFloat(
         initialValue = 1.0f,
@@ -196,7 +194,6 @@ private fun AppleMusicPhoneNowPlaying(
     )
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Background layer: either full-bleed progressive blur artwork OR drifting color-cloud mesh
         DriftingColorMeshBackground(
             primary = track.primaryColor,
             secondary = track.secondaryColor,
@@ -205,7 +202,6 @@ private fun AppleMusicPhoneNowPlaying(
         )
 
         if (showFullArt) {
-            // Full-bleed edge-to-edge artwork filling top ~72% with progressive bottom blur fade
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -224,7 +220,6 @@ private fun AppleMusicPhoneNowPlaying(
                             scaleY = breathScale
                         }
                 )
-                // Soft progressive bottom fade into controls
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -232,8 +227,8 @@ private fun AppleMusicPhoneNowPlaying(
                             Brush.verticalGradient(
                                 0.0f to Color.Black.copy(alpha = 0.25f),
                                 0.45f to Color.Transparent,
-                                0.72f to track.primaryColor.copy(alpha = 0.72f),
-                                1.0f to track.primaryColor.copy(alpha = 0.98f)
+                                0.72f to track.primaryColor.copy(alpha = 0.74f),
+                                1.0f to track.primaryColor.copy(alpha = 0.99f)
                             )
                         )
                 )
@@ -259,7 +254,6 @@ private fun AppleMusicPhoneNowPlaying(
                 .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Top centered grabber pill ONLY (1:1 iOS Apple Music)
             Box(
                 modifier = Modifier
                     .padding(top = 8.dp, bottom = 10.dp)
@@ -343,14 +337,25 @@ private fun AppleMusicPhoneNowPlaying(
 }
 
 @Composable
-private fun AppleMusicTabletNowPlaying(
+private fun AppleMusicLandscapeBlendedNowPlaying(
     state: MusicPlayerState,
     onDismiss: () -> Unit
 ) {
+    // 1:1 iOS 27.3 Beta Landscape / iPadOS Blended Animated Artwork Player (Beta Profiles BWPZOzNJMVQ)
     val track = state.currentTrack
-    val isSplit = state.npSubView != NowPlayingSubView.ARTWORK
+    val infiniteTransition = rememberInfiniteTransition(label = "landscapeArtBreath")
+    val breathScale by infiniteTransition.animateFloat(
+        initialValue = 1.0f,
+        targetValue = if (state.isPlaying) 1.06f else 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(10000, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "landscapeBreathScale"
+    )
 
     Box(modifier = Modifier.fillMaxSize()) {
+        // Full drifting color-cloud mesh across the whole landscape canvas
         DriftingColorMeshBackground(
             primary = track.primaryColor,
             secondary = track.secondaryColor,
@@ -358,134 +363,128 @@ private fun AppleMusicTabletNowPlaying(
             isPlaying = state.isPlaying
         )
 
-        Column(
+        // Left ~56% full-bleed edge-to-edge animated artwork seamlessly dissolving horizontally into the right half
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(0.58f)
+                .fillMaxHeight()
+                .align(Alignment.CenterStart)
+        ) {
+            ProceduralAlbumArt(
+                seed = track.seed,
+                primary = track.primaryColor,
+                secondary = track.secondaryColor,
+                accent = track.accentColor,
+                cornerRadius = 0.dp,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = breathScale
+                        scaleY = breathScale
+                    }
+            )
+            // Seamless horizontal dissolve edge blending artwork into the right-side backdrop
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            0.0f to Color.Transparent,
+                            0.58f to Color.Transparent,
+                            0.84f to track.primaryColor.copy(alpha = 0.82f),
+                            1.0f to track.primaryColor
+                        )
+                    )
+            )
+            // Bottom scrim on the left half so title, scrubber, transport & volume pop cleanly
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color.Black.copy(alpha = 0.22f),
+                            0.46f to Color.Transparent,
+                            0.74f to Color.Black.copy(alpha = 0.62f),
+                            1.0f to Color.Black.copy(alpha = 0.88f)
+                        )
+                    )
+            )
+        }
+
+        // Foreground split layout
+        Row(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 36.dp, vertical = 14.dp)
+                .padding(horizontal = 28.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(36.dp)
         ) {
-            // Top grabber pill
-            Box(
+            // Left half: Floating controls anchored over the bottom of the blended full-bleed artwork
+            Column(
                 modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .width(46.dp)
-                    .height(5.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.4f))
-                    .clickable { onDismiss() }
-            )
-            Spacer(Modifier.height(16.dp))
-
-            if (!isSplit) {
-                // Centered 380.dp column with 280.dp square art over drifting mesh
+                    .weight(0.47f)
+                    .fillMaxHeight(),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
                 Box(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        modifier = Modifier.widthIn(max = 390.dp).fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        val artScale by animateFloatAsState(
-                            targetValue = if (state.isPlaying) 1f else 0.82f,
-                            animationSpec = spring(dampingRatio = 0.72f, stiffness = 500f),
-                            label = "tabletArtScale"
-                        )
-                        SwipeableArtContainer(
-                            onSwipeNext = { state.nextTrack(1) },
-                            onSwipePrev = { state.nextTrack(-1) },
-                            modifier = Modifier
-                                .size(280.dp)
-                                .graphicsLayer {
-                                    scaleX = artScale
-                                    scaleY = artScale
-                                }
-                        ) {
-                            ProceduralAlbumArt(
-                                seed = track.seed,
-                                primary = track.primaryColor,
-                                secondary = track.secondaryColor,
-                                accent = track.accentColor,
-                                cornerRadius = 18.dp,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                        Spacer(Modifier.height(26.dp))
-                        AppleTitleCarouselRow(state = state)
-                        Spacer(Modifier.height(16.dp))
-                        AppleExpandingPillScrubber(state = state)
-                        Spacer(Modifier.height(20.dp))
-                        AppleThreeButtonTransport(state = state)
-                        Spacer(Modifier.height(20.dp))
-                        AppleExpandingVolumeSlider(state = state)
-                        Spacer(Modifier.height(16.dp))
-                        AppleBottomUtilityRow(state = state)
-                    }
-                }
-            } else {
-                // True 50/50 iPadOS Split-Screen: Left 356.dp art + controls, Right huge synced Lyrics or Playing Next
-                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(42.dp),
+                        .width(42.dp)
+                        .height(5.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.45f))
+                        .clickable { onDismiss() }
+                )
+
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    AppleTitleCarouselRow(state = state)
+                    Spacer(Modifier.height(12.dp))
+                    AppleExpandingPillScrubber(state = state)
+                    Spacer(Modifier.height(14.dp))
+                    AppleThreeButtonTransport(state = state)
+                    Spacer(Modifier.height(14.dp))
+                    AppleExpandingVolumeSlider(state = state)
+                }
+            }
+
+            // Right half: Huge synced Lyrics (default in iOS 27.3 landscape) or Playing Next + top utility row
+            Column(
+                modifier = Modifier
+                    .weight(0.53f)
+                    .fillMaxHeight()
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .width(356.dp)
-                            .fillMaxHeight(),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        val artScale by animateFloatAsState(
-                            targetValue = if (state.isPlaying) 1f else 0.84f,
-                            animationSpec = spring(dampingRatio = 0.72f, stiffness = 500f),
-                            label = "splitArtScale"
-                        )
-                        SwipeableArtContainer(
-                            onSwipeNext = { state.nextTrack(1) },
-                            onSwipePrev = { state.nextTrack(-1) },
-                            modifier = Modifier
-                                .size(256.dp)
-                                .graphicsLayer {
-                                    scaleX = artScale
-                                    scaleY = artScale
-                                }
-                        ) {
-                            ProceduralAlbumArt(
-                                seed = track.seed,
-                                primary = track.primaryColor,
-                                secondary = track.secondaryColor,
-                                accent = track.accentColor,
-                                cornerRadius = 16.dp,
-                                modifier = Modifier.fillMaxSize()
-                            )
+                    val queueOn = state.npSubView == NowPlayingSubView.QUEUE
+                    CircularGlassButton(
+                        icon = Icons.Rounded.ChatBubbleOutline,
+                        tint = if (!queueOn) Color.White else Color.White.copy(alpha = 0.55f),
+                        onClick = { state.npSubView = NowPlayingSubView.LYRICS }
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    CircularGlassButton(
+                        icon = Icons.Rounded.Cast,
+                        tint = Color.White.copy(alpha = 0.85f),
+                        onClick = { state.appleAccentBlue = !state.appleAccentBlue }
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    CircularGlassButton(
+                        icon = Icons.Rounded.QueueMusic,
+                        tint = if (queueOn) state.appleAccent else Color.White.copy(alpha = 0.85f),
+                        onClick = {
+                            state.npSubView = if (queueOn) NowPlayingSubView.LYRICS else NowPlayingSubView.QUEUE
                         }
-                        Spacer(Modifier.height(22.dp))
-                        AppleTitleCarouselRow(state = state)
-                        Spacer(Modifier.height(14.dp))
-                        AppleExpandingPillScrubber(state = state)
-                        Spacer(Modifier.height(18.dp))
-                        AppleThreeButtonTransport(state = state)
-                        Spacer(Modifier.height(18.dp))
-                        AppleExpandingVolumeSlider(state = state)
-                        Spacer(Modifier.height(14.dp))
-                        AppleBottomUtilityRow(state = state)
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                    ) {
-                        if (state.npSubView == NowPlayingSubView.LYRICS) {
-                            AppleSyncedLyricsPane(state = state, largeTabletType = true)
-                        } else {
-                            ApplePlayingNextPane(state = state)
-                        }
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    if (state.npSubView == NowPlayingSubView.QUEUE) {
+                        ApplePlayingNextPane(state = state)
+                    } else {
+                        AppleSyncedLyricsPane(state = state, largeTabletType = true)
                     }
                 }
             }
@@ -594,7 +593,6 @@ private fun AppleTitleCarouselRow(state: MusicPlayerState) {
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Horizontally swipeable Title/Artist carousel (iOS 26 Apple Music)
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -778,7 +776,6 @@ private fun AppleExpandingPillScrubber(state: MusicPlayerState) {
 
 @Composable
 private fun AppleThreeButtonTransport(state: MusicPlayerState) {
-    // Strictly 3-button transport ONLY (<<, ||/▶, >>) — Shuffle/Repeat live in Playing Next
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -891,7 +888,6 @@ private fun AppleExpandingVolumeSlider(state: MusicPlayerState) {
 
 @Composable
 private fun AppleBottomUtilityRow(state: MusicPlayerState) {
-    // 3-icon bottom bar: Lyrics, AirPlay, Playing Next
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -1024,14 +1020,13 @@ private fun AppleSyncedLyricsPane(
             }
         }
 
-        // Top and bottom mask fade for iPadOS / iOS Lyrics scroll
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(36.dp)
                 .align(Alignment.TopCenter)
                 .background(
-                    Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent))
+                    Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.42f), Color.Transparent))
                 )
         )
         Box(
@@ -1044,7 +1039,6 @@ private fun AppleSyncedLyricsPane(
                 )
         )
 
-        // Floating circular A文 (Translate) & 🎤 (Sing) Liquid Glass orbs
         Row(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
@@ -1103,7 +1097,6 @@ private fun ApplePlayingNextPane(state: MusicPlayerState) {
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold
             )
-            // Shuffle, Repeat, AutoPlay, AutoMix pills live inside Playing Next (1:1 iOS)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 QueueTogglePill(Icons.Rounded.Shuffle, state.shuffle) { state.shuffle = !state.shuffle }
                 QueueTogglePill(Icons.Rounded.Repeat, state.repeat) { state.repeat = !state.repeat }
@@ -1210,7 +1203,6 @@ fun SpotifyNowPlayingPanel(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = if (isSidePane) 18.dp else 22.dp, vertical = 14.dp)
         ) {
-            // Header row: v chevron + PLAYING FROM PLAYLIST + •••
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1245,7 +1237,6 @@ fun SpotifyNowPlayingPanel(
 
             Spacer(Modifier.height(if (isSidePane) 16.dp else 24.dp))
 
-            // Swipeable square art + Switch to video pill
             SwipeableArtContainer(
                 onSwipeNext = { state.nextTrack(1) },
                 onSwipePrev = { state.nextTrack(-1) },
@@ -1281,7 +1272,6 @@ fun SpotifyNowPlayingPanel(
 
             Spacer(Modifier.height(20.dp))
 
-            // Title/Artist + Spotify green checkmark toggle
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -1318,7 +1308,6 @@ fun SpotifyNowPlayingPanel(
 
             Spacer(Modifier.height(14.dp))
 
-            // Spotify dot-expanding scrubber
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1374,7 +1363,6 @@ fun SpotifyNowPlayingPanel(
 
             Spacer(Modifier.height(14.dp))
 
-            // 5-button Spotify transport
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1412,7 +1400,6 @@ fun SpotifyNowPlayingPanel(
 
             Spacer(Modifier.height(16.dp))
 
-            // Connect / Share / Queue row
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1427,7 +1414,6 @@ fun SpotifyNowPlayingPanel(
 
             Spacer(Modifier.height(22.dp))
 
-            // Inline Lyrics card (Spotify signature)
             val activeIdx = track.lyrics.indexOfLast { state.progressSec >= it.timeSec }.coerceAtLeast(0)
             Column(
                 modifier = Modifier

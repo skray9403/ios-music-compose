@@ -4,6 +4,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
@@ -28,11 +30,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
@@ -50,8 +58,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -60,6 +70,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -77,8 +88,13 @@ fun IosMusicSuiteApp() {
     val state = remember { MusicPlayerState() }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    var lastOpenedPlaylist by remember { mutableStateOf<DummyPlaylist?>(null) }
 
-    // Live playback ticker
+    LaunchedEffect(state.activePlaylistId) {
+        val pl = DummyCatalog.playlists.firstOrNull { it.id == state.activePlaylistId }
+        if (pl != null) lastOpenedPlaylist = pl
+    }
+
     LaunchedEffect(state.isPlaying, state.trackIndex) {
         while (state.isPlaying) {
             delay(500L)
@@ -120,13 +136,14 @@ fun IosMusicSuiteApp() {
             maxWidth >= 600.dp -> WindowSizeClass.MEDIUM
             else -> WindowSizeClass.COMPACT
         }
+        val isLandscapeOrTablet = maxWidth > maxHeight || maxWidth >= 600.dp
         val isApple = state.appMode == AppMode.APPLE_MUSIC
         val accent = if (isApple) state.appleAccent else Color(0xFF1ED760)
         val useAppleSidebar = isApple && sizeClass != WindowSizeClass.COMPACT
         val useSpotifyDualPane = !isApple && sizeClass == WindowSizeClass.EXPANDED
+        val inPlaylistDetail = state.activePlaylistId != null
 
         Row(modifier = Modifier.fillMaxSize()) {
-            // iPadOS / Android Adaptive Apple Music left Liquid Glass sidebar
             if (useAppleSidebar) {
                 AppleAdaptiveSidebar(
                     activeTab = state.activeTab,
@@ -140,49 +157,66 @@ fun IosMusicSuiteApp() {
                 )
             }
 
-            // Main content + bottom chrome
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
             ) {
+                // Base tabs (iOS 27: instant crisp tab switching with ZERO fade flash!)
                 Column(modifier = Modifier.fillMaxSize()) {
-                    // Top bar with mode switcher (hidden when inside a collapsing playlist header)
-                    if (state.activePlaylistId == null) {
-                        SuiteModeHeader(
-                            state = state,
-                            sizeClass = sizeClass,
-                            accentColor = accent
-                        )
-                    }
-
-                    // Active screen content
+                    SuiteModeHeader(
+                        state = state,
+                        sizeClass = sizeClass,
+                        accentColor = accent
+                    )
                     Box(modifier = Modifier.weight(1f)) {
-                        val openPlaylist = DummyCatalog.playlists.firstOrNull { it.id == state.activePlaylistId }
-                        if (openPlaylist != null) {
-                            PlaylistDetailScreen(
-                                playlist = openPlaylist,
+                        when (state.activeTab) {
+                            "search" -> SearchScreen(state = state, accentColor = accent, onShowToast = ::showQueueSnackbar)
+                            "library" -> LibraryScreen(
+                                state = state,
+                                accentColor = accent,
+                                onOpenPlaylist = { state.activePlaylistId = it },
+                                onShowToast = ::showQueueSnackbar
+                            )
+                            else -> HomeScreen(
+                                state = state,
+                                accentColor = accent,
+                                onOpenPlaylist = { state.activePlaylistId = it },
+                                onShowToast = ::showQueueSnackbar
+                            )
+                        }
+                    }
+                }
+
+                // iOS 27 Beta 5 Zoom-In / Zoom-Out Album Detail Overlay (Beta Profiles arinSN9WZWQ)
+                AnimatedVisibility(
+                    visible = inPlaylistDetail,
+                    enter = scaleIn(
+                        initialScale = 0.82f,
+                        animationSpec = spring(dampingRatio = 0.78f, stiffness = 520f)
+                    ) + fadeIn(spring(stiffness = 700f)),
+                    exit = scaleOut(
+                        targetScale = 0.82f,
+                        animationSpec = spring(dampingRatio = 0.86f, stiffness = 620f)
+                    ) + fadeOut(spring(stiffness = 700f))
+                ) {
+                    val pl = lastOpenedPlaylist
+                    if (pl != null) {
+                        if (isApple) {
+                            AppleFullBleedAlbumScreen(
+                                playlist = pl,
                                 state = state,
                                 accentColor = accent,
                                 onBack = { state.activePlaylistId = null },
                                 onShowToast = ::showQueueSnackbar
                             )
                         } else {
-                            when (state.activeTab) {
-                                "search" -> SearchScreen(state = state, accentColor = accent, onShowToast = ::showQueueSnackbar)
-                                "library" -> LibraryScreen(
-                                    state = state,
-                                    accentColor = accent,
-                                    onOpenPlaylist = { state.activePlaylistId = it },
-                                    onShowToast = ::showQueueSnackbar
-                                )
-                                else -> HomeScreen(
-                                    state = state,
-                                    accentColor = accent,
-                                    onOpenPlaylist = { state.activePlaylistId = it },
-                                    onShowToast = ::showQueueSnackbar
-                                )
-                            }
+                            SpotifyAlbumDetailScreen(
+                                playlist = pl,
+                                state = state,
+                                onBack = { state.activePlaylistId = null },
+                                onShowToast = ::showQueueSnackbar
+                            )
                         }
                     }
                 }
@@ -198,48 +232,61 @@ fun IosMusicSuiteApp() {
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                     )
 
-                    if (!useSpotifyDualPane) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(
-                                    horizontal = if (useAppleSidebar) 24.dp else 12.dp,
-                                    vertical = if (useAppleSidebar) 14.dp else 4.dp
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            SwipeableMiniPlayer(
-                                state = state,
-                                onExpand = { state.nowPlayingExpanded = true },
-                                modifier = if (useAppleSidebar) Modifier.fillMaxWidth(0.76f) else Modifier.fillMaxWidth()
-                            )
+                    if (isApple && !useAppleSidebar && inPlaylistDetail) {
+                        // 1:1 iOS 26.4 / iOS 27 single-row collapsed bottom chrome inside Album/Playlist
+                        AppleCollapsedBottomChrome(
+                            state = state,
+                            accentColor = accent,
+                            onExpandNowPlaying = { state.nowPlayingExpanded = true },
+                            onTapTabOrb = { state.activePlaylistId = null },
+                            onTapSearchOrb = {
+                                state.activePlaylistId = null
+                                state.activeTab = "search"
+                            }
+                        )
+                    } else {
+                        if (!useSpotifyDualPane) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(
+                                        horizontal = if (useAppleSidebar) 24.dp else 12.dp,
+                                        vertical = if (useAppleSidebar) 14.dp else 4.dp
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                SwipeableMiniPlayer(
+                                    state = state,
+                                    onExpand = { state.nowPlayingExpanded = true },
+                                    modifier = if (useAppleSidebar) Modifier.fillMaxWidth(0.76f) else Modifier.fillMaxWidth()
+                                )
+                            }
                         }
-                    }
 
-                    if (!useAppleSidebar) {
-                        if (isApple) {
-                            AppleLiquidGlassBottomBar(
-                                activeTab = state.activeTab,
-                                accentColor = accent,
-                                onSelectTab = {
-                                    state.activeTab = it
-                                    state.activePlaylistId = null
-                                }
-                            )
-                        } else {
-                            SpotifyBottomBar(
-                                activeTab = state.activeTab,
-                                onSelectTab = {
-                                    state.activeTab = it
-                                    state.activePlaylistId = null
-                                }
-                            )
+                        if (!useAppleSidebar) {
+                            if (isApple) {
+                                AppleLiquidGlassBottomBar(
+                                    activeTab = state.activeTab,
+                                    accentColor = accent,
+                                    onSelectTab = {
+                                        state.activeTab = it
+                                        state.activePlaylistId = null
+                                    }
+                                )
+                            } else {
+                                SpotifyBottomBar(
+                                    activeTab = state.activeTab,
+                                    onSelectTab = {
+                                        state.activeTab = it
+                                        state.activePlaylistId = null
+                                    }
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            // April 2026 Spotify Tablet/iPadOS Dual-Pane persistent right-hand Now Playing panel
             if (useSpotifyDualPane) {
                 Box(
                     modifier = Modifier
@@ -271,14 +318,34 @@ fun IosMusicSuiteApp() {
         ) {
             NowPlayingOverlay(
                 state = state,
-                isExpandedWidth = sizeClass == WindowSizeClass.EXPANDED,
+                isLandscapeOrTablet = isLandscapeOrTablet,
                 onDismiss = { state.nowPlayingExpanded = false }
             )
         }
 
-        // Track 3-dot ModalBottomSheet
+        // Track 3-dot menu: iOS 27 Liquid Glass morphing context menu for Apple Music, BottomSheet for Spotify
         val sheetTrack = state.sheetTrackId?.let { DummyCatalog.trackById(it) }
-        if (sheetTrack != null) {
+        if (isApple) {
+            AppleLiquidGlassContextMenu(
+                track = sheetTrack,
+                isLiked = sheetTrack?.let { state.isLiked(it.id) } ?: false,
+                accentColor = accent,
+                onDismiss = { state.sheetTrackId = null },
+                onQueueNext = { tr ->
+                    state.queueNext(tr.id)
+                    showQueueSnackbar("Playing Next: ${tr.title}")
+                },
+                onQueueLater = { tr ->
+                    state.queueLater(tr.id)
+                    showQueueSnackbar("Added to Queue: ${tr.title}")
+                },
+                onToggleLike = { tr -> state.toggleLike(tr.id) },
+                onOpenNowPlaying = { tr ->
+                    state.selectTrack(tr.id)
+                    state.nowPlayingExpanded = true
+                }
+            )
+        } else if (sheetTrack != null) {
             TrackActionsBottomSheet(
                 track = sheetTrack,
                 appMode = state.appMode,
@@ -287,11 +354,11 @@ fun IosMusicSuiteApp() {
                 onDismiss = { state.sheetTrackId = null },
                 onQueueNext = {
                     state.queueNext(sheetTrack.id)
-                    showQueueSnackbar(if (isApple) "Playing Next: ${sheetTrack.title}" else "Added to Queue")
+                    showQueueSnackbar("Added to Queue")
                 },
                 onQueueLater = {
                     state.queueLater(sheetTrack.id)
-                    showQueueSnackbar("Playing Later: ${sheetTrack.title}")
+                    showQueueSnackbar("Added to Queue")
                 },
                 onToggleLike = { state.toggleLike(sheetTrack.id) },
                 onOpenNowPlaying = {
@@ -332,14 +399,13 @@ private fun SuiteModeHeader(
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "${if (isApple) "iOS 26 Liquid Glass" else "Spotify Adaptive"} · ${sizeClass.name}",
+                text = "${if (isApple) "iOS 27 Liquid Glass" else "Spotify Adaptive"} · ${sizeClass.name}",
                 color = Color.White.copy(alpha = 0.52f),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium
             )
         }
 
-        // In-app 1:1 Apple Music / Spotify switcher pill
         LiquidGlassSurface(
             shape = CircleShape,
             tint = Color(0xFF1A1A22).copy(alpha = 0.9f)
@@ -403,7 +469,6 @@ private fun HomeScreen(
         contentPadding = PaddingValues(bottom = 170.dp),
         modifier = Modifier.fillMaxSize()
     ) {
-        // Filter chips
         item {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
@@ -430,7 +495,6 @@ private fun HomeScreen(
             }
         }
 
-        // Featured Playlists horizontal shelf
         item {
             Text(
                 text = if (isApple) "Top Picks for You" else "Jump Back In",
@@ -446,7 +510,7 @@ private fun HomeScreen(
                 items(DummyCatalog.playlists) { pl ->
                     Column(
                         modifier = Modifier
-                            .width(154.dp)
+                            .width(158.dp)
                             .iosPressScale(0.95f)
                             .clickable { onOpenPlaylist(pl.id) }
                     ) {
@@ -455,7 +519,7 @@ private fun HomeScreen(
                             primary = pl.primaryColor,
                             secondary = pl.secondaryColor,
                             accent = pl.accentColor,
-                            cornerRadius = if (isApple) 14.dp else 8.dp,
+                            cornerRadius = if (isApple) 16.dp else 8.dp,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .aspectRatio(1f)
@@ -481,7 +545,6 @@ private fun HomeScreen(
             }
         }
 
-        // Swipeable Track List
         item {
             Row(
                 modifier = Modifier
@@ -677,16 +740,274 @@ private fun LibraryScreen(
 }
 
 @Composable
-private fun PlaylistDetailScreen(
+private fun AppleFullBleedAlbumScreen(
     playlist: DummyPlaylist,
     state: MusicPlayerState,
     accentColor: Color,
     onBack: () -> Unit,
     onShowToast: (String) -> Unit
 ) {
-    val isApple = state.appMode == AppMode.APPLE_MUSIC
+    // 1:1 iOS 26.4 / iOS 27 Apple Music Full-Bleed Album UI (Beta Profiles tj-G9RTqQiA, 3IGii9Fz360, oh7AUmTWyAI)
     val listState = rememberLazyListState()
-    // 1:1 scroll-linked collapsing header progress (0f expanded -> 1f collapsed)
+    val collapseProgress by remember {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex > 0) 1f
+            else (listState.firstVisibleItemScrollOffset / 520f).coerceIn(0f, 1f)
+        }
+    }
+    val tracks = playlist.trackIds.map { DummyCatalog.trackById(it) }
+
+    // Full-page saturated album color background (NOT black!)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    listOf(playlist.secondaryColor, playlist.tintColor, playlist.primaryColor)
+                )
+            )
+    ) {
+        LazyColumn(
+            state = listState,
+            contentPadding = PaddingValues(bottom = 130.dp),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            // Full-bleed edge-to-edge artwork header bleeding into album color
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(430.dp)
+                ) {
+                    ProceduralAlbumArt(
+                        seed = playlist.seed,
+                        primary = playlist.primaryColor,
+                        secondary = playlist.secondaryColor,
+                        accent = playlist.accentColor,
+                        cornerRadius = 0.dp,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    // Progressive fade into the full-page album color below
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    0.0f to Color.Black.copy(alpha = 0.22f),
+                                    0.42f to Color.Transparent,
+                                    0.78f to playlist.tintColor.copy(alpha = 0.85f),
+                                    1.0f to playlist.tintColor
+                                )
+                            )
+                    )
+
+                    // Centered Title + Artist + Metadata + Centered White Play Pill flanked by Shuffle & •••
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = playlist.title,
+                            color = Color.White,
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = "Apple Music Spatial",
+                            color = Color.White.copy(alpha = 0.88f),
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "ELECTRONIC · 2026 · DOLBY ATMOS · LOSSLESS",
+                            color = Color.White.copy(alpha = 0.65f),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.6.sp
+                        )
+                        Spacer(Modifier.height(16.dp))
+
+                        // Centered white pill Play button flanked by circular glass Shuffle & More orbs
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            LiquidGlassSurface(
+                                shape = CircleShape,
+                                tint = Color.White.copy(alpha = 0.18f),
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .iosPressScale(0.88f)
+                                    .clickable {
+                                        state.shuffle = true
+                                        state.selectTrack(tracks.random().id)
+                                    }
+                            ) {
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Rounded.Shuffle, contentDescription = "Shuffle", tint = Color.White, modifier = Modifier.size(20.dp))
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .height(46.dp)
+                                    .iosPressScale(0.93f)
+                                    .clip(CircleShape)
+                                    .background(Color.White)
+                                    .clickable {
+                                        state.selectTrack(tracks.first().id)
+                                        state.isPlaying = true
+                                    }
+                                    .padding(horizontal = 36.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = "Play", tint = Color.Black, modifier = Modifier.size(22.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Play", color = Color.Black, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            }
+
+                            LiquidGlassSurface(
+                                shape = CircleShape,
+                                tint = Color.White.copy(alpha = 0.18f),
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .iosPressScale(0.88f)
+                                    .clickable { state.sheetTrackId = tracks.first().id }
+                            ) {
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Rounded.MoreHoriz, contentDescription = "More", tint = Color.White, modifier = Modifier.size(20.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Editorial description line with MORE
+            item {
+                Text(
+                    text = "${playlist.description}. Curated in Spatial Audio with dynamic lossless mastering for late-night sessions.  MORE",
+                    color = Color.White.copy(alpha = 0.82f),
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(playlist.tintColor)
+                        .padding(horizontal = 20.dp, vertical = 10.dp)
+                )
+            }
+
+            // Numbered tracklist directly on the saturated album backdrop (NO boxes, NO duplicate thumbnails)
+            itemsIndexed(tracks) { idx, track ->
+                SwipeableTrackRow(
+                    track = track,
+                    appMode = AppMode.APPLE_MUSIC,
+                    isCurrent = state.currentTrack.id == track.id,
+                    isLiked = state.isLiked(track.id),
+                    accentColor = accentColor,
+                    trackNumber = idx + 1,
+                    transparentBackdrop = true,
+                    showArtwork = false,
+                    onPlay = { state.selectTrack(track.id) },
+                    onQueueNext = {
+                        state.queueNext(track.id)
+                        onShowToast("Playing Next: ${track.title}")
+                    },
+                    onQueueLater = {
+                        state.queueLater(track.id)
+                        onShowToast("Playing Later: ${track.title}")
+                    },
+                    onToggleLike = { state.toggleLike(track.id) },
+                    onMoreClick = { state.sheetTrackId = track.id },
+                    modifier = Modifier.background(playlist.tintColor)
+                )
+            }
+        }
+
+        // Floating circular Liquid Glass top bar (< Back on left, + and ••• on right)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(playlist.tintColor.copy(alpha = collapseProgress * 0.86f))
+                .statusBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            LiquidGlassSurface(
+                shape = CircleShape,
+                tint = Color.Black.copy(alpha = 0.28f),
+                modifier = Modifier
+                    .size(38.dp)
+                    .iosPressScale(0.88f)
+                    .clickable { onBack() }
+            ) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.ChevronLeft, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(26.dp))
+                }
+            }
+
+            Text(
+                text = playlist.title,
+                color = Color.White,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 12.dp)
+                    .alpha(collapseProgress),
+                textAlign = TextAlign.Center
+            )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LiquidGlassSurface(
+                    shape = CircleShape,
+                    tint = Color.Black.copy(alpha = 0.28f),
+                    modifier = Modifier
+                        .size(38.dp)
+                        .iosPressScale(0.88f)
+                        .clickable { onShowToast("Added ${playlist.title} to Library") }
+                ) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Add, contentDescription = "Add", tint = Color.White, modifier = Modifier.size(20.dp))
+                    }
+                }
+                LiquidGlassSurface(
+                    shape = CircleShape,
+                    tint = Color.Black.copy(alpha = 0.28f),
+                    modifier = Modifier
+                        .size(38.dp)
+                        .iosPressScale(0.88f)
+                        .clickable { state.sheetTrackId = tracks.first().id }
+                ) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.MoreHoriz, contentDescription = "More", tint = Color.White, modifier = Modifier.size(20.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpotifyAlbumDetailScreen(
+    playlist: DummyPlaylist,
+    state: MusicPlayerState,
+    onBack: () -> Unit,
+    onShowToast: (String) -> Unit
+) {
+    // 1:1 Spotify Album UI (Beta Profiles tj-G9RTqQiA right side)
+    val green = Color(0xFF1ED760)
+    val listState = rememberLazyListState()
     val collapseProgress by remember {
         derivedStateOf {
             if (listState.firstVisibleItemIndex > 0) 1f
@@ -695,7 +1016,11 @@ private fun PlaylistDetailScreen(
     }
     val tracks = playlist.trackIds.map { DummyCatalog.trackById(it) }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF121212))
+    ) {
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(bottom = 170.dp),
@@ -707,118 +1032,121 @@ private fun PlaylistDetailScreen(
                         .fillMaxWidth()
                         .background(
                             Brush.verticalGradient(
-                                listOf(playlist.tintColor, Color(0xFF0A0A0E))
+                                listOf(playlist.secondaryColor, playlist.primaryColor.copy(alpha = 0.7f), Color(0xFF121212))
                             )
                         )
                         .statusBarsPadding()
-                        .padding(top = 56.dp, start = 20.dp, end = 20.dp, bottom = 18.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                        .padding(top = 48.dp, start = 18.dp, end = 18.dp, bottom = 12.dp)
                 ) {
                     val artScale = 1f - collapseProgress * 0.34f
                     val artAlpha = 1f - collapseProgress * 0.9f
-                    ProceduralAlbumArt(
-                        seed = playlist.seed,
-                        primary = playlist.primaryColor,
-                        secondary = playlist.secondaryColor,
-                        accent = playlist.accentColor,
-                        cornerRadius = if (isApple) 16.dp else 8.dp,
-                        modifier = Modifier
-                            .size(216.dp)
-                            .graphicsLayer {
-                                scaleX = artScale
-                                scaleY = artScale
-                                alpha = artAlpha
-                            }
-                    )
-                    Spacer(Modifier.height(16.dp))
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        ProceduralAlbumArt(
+                            seed = playlist.seed,
+                            primary = playlist.primaryColor,
+                            secondary = playlist.secondaryColor,
+                            accent = playlist.accentColor,
+                            cornerRadius = 6.dp,
+                            modifier = Modifier
+                                .size(220.dp)
+                                .graphicsLayer {
+                                    scaleX = artScale
+                                    scaleY = artScale
+                                    alpha = artAlpha
+                                }
+                        )
+                    }
+                    Spacer(Modifier.height(18.dp))
                     Text(
                         text = playlist.title,
                         color = Color.White,
                         fontSize = 24.sp,
                         fontWeight = FontWeight.Bold
                     )
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(6.dp))
                     Text(
-                        text = playlist.description,
-                        color = Color.White.copy(alpha = 0.72f),
-                        fontSize = 13.sp
+                        text = "Album · 2026 · New release",
+                        color = Color.White.copy(alpha = 0.68f),
+                        fontSize = 12.sp
                     )
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(12.dp))
+
+                    // Spotify action row: left (+, Download, •••), right (Shuffle + large green Play circle)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(46.dp)
-                                .iosPressScale(0.95f)
-                                .clip(RoundedCornerShape(if (isApple) 12.dp else 999.dp))
-                                .background(accentColor)
-                                .clickable {
-                                    state.selectTrack(tracks.first().id)
-                                    state.isPlaying = true
-                                },
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
+                            Icon(Icons.Rounded.AddCircleOutline, contentDescription = "Save", tint = Color.White.copy(alpha = 0.78f), modifier = Modifier.size(24.dp))
+                            Icon(Icons.Rounded.ArrowDownward, contentDescription = "Download", tint = Color.White.copy(alpha = 0.78f), modifier = Modifier.size(22.dp))
                             Icon(
-                                imageVector = Icons.Rounded.PlayArrow,
-                                contentDescription = "Play",
-                                tint = if (isApple) Color.White else Color.Black,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = "Play",
-                                color = if (isApple) Color.White else Color.Black,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp
+                                Icons.Rounded.MoreHoriz,
+                                contentDescription = "More",
+                                tint = Color.White.copy(alpha = 0.78f),
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .clickable { state.sheetTrackId = tracks.first().id }
                             )
                         }
                         Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(46.dp)
-                                .iosPressScale(0.95f)
-                                .clip(RoundedCornerShape(if (isApple) 12.dp else 999.dp))
-                                .background(Color.White.copy(alpha = 0.14f))
-                                .clickable {
-                                    state.shuffle = true
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            IconButton(
+                                onClick = {
+                                    state.shuffle = !state.shuffle
                                     state.selectTrack(tracks.random().id)
                                 },
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Shuffle,
-                                contentDescription = "Shuffle",
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text("Shuffle", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(Icons.Rounded.Shuffle, contentDescription = "Shuffle", tint = if (state.shuffle) green else Color.White.copy(alpha = 0.78f), modifier = Modifier.size(24.dp))
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(50.dp)
+                                    .iosPressScale(0.88f)
+                                    .clip(CircleShape)
+                                    .background(green)
+                                    .clickable {
+                                        state.selectTrack(tracks.first().id)
+                                        state.isPlaying = true
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                    contentDescription = "Play",
+                                    tint = Color.Black,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            }
                         }
                     }
                 }
             }
 
+            // Clean text-only Spotify album track rows (NO thumbnails inside an album)
             items(tracks) { track ->
                 SwipeableTrackRow(
                     track = track,
-                    appMode = state.appMode,
+                    appMode = AppMode.SPOTIFY,
                     isCurrent = state.currentTrack.id == track.id,
                     isLiked = state.isLiked(track.id),
-                    accentColor = accentColor,
+                    accentColor = green,
+                    transparentBackdrop = true,
+                    showArtwork = false,
                     onPlay = { state.selectTrack(track.id) },
                     onQueueNext = {
                         state.queueNext(track.id)
-                        onShowToast(if (isApple) "Playing Next: ${track.title}" else "Added to Queue")
+                        onShowToast("Added to Queue")
                     },
                     onQueueLater = {
                         state.queueLater(track.id)
-                        onShowToast("Playing Later: ${track.title}")
+                        onShowToast("Added to Queue")
                     },
                     onToggleLike = { state.toggleLike(track.id) },
                     onMoreClick = { state.sheetTrackId = track.id }
@@ -826,11 +1154,11 @@ private fun PlaylistDetailScreen(
             }
         }
 
-        // Color-matched sticky TopAppBar + docked Play FAB as playlist collapses
+        // Spotify sticky top bar with docked green Play circle
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(playlist.tintColor.copy(alpha = collapseProgress * 0.96f))
+                .background(Color(0xFF121212).copy(alpha = collapseProgress * 0.96f))
                 .statusBarsPadding()
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -856,14 +1184,14 @@ private fun PlaylistDetailScreen(
                         .size(38.dp)
                         .iosPressScale(0.88f)
                         .clip(CircleShape)
-                        .background(accentColor)
+                        .background(green)
                         .clickable { state.isPlaying = !state.isPlaying },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         contentDescription = "Play/Pause",
-                        tint = if (isApple) Color.White else Color.Black,
+                        tint = Color.Black,
                         modifier = Modifier.size(22.dp)
                     )
                 }
