@@ -48,7 +48,7 @@ jobs:
           profile: pixel_7
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: false
-          script: bash -c 'mkdir -p screenshots && adb install -r app/build/outputs/apk/debug/app-debug.apk && for screen in library home radio album album_menu artist artist_collapsed now_playing lyrics; do adb shell am force-stop com.skray9403.iosmusic; adb shell am start -n com.skray9403.iosmusic/.MainActivity --es screen "$screen"; sleep 3; adb exec-out screencap -p > "screenshots/${screen}.png"; done'
+          script: bash -c 'mkdir -p screenshots && adb shell wm dismiss-keyguard && adb shell settings put global window_animation_scale 1 && adb install -r app/build/outputs/apk/debug/app-debug.apk && adb logcat -c && adb shell am start -W -n com.skray9403.iosmusic/.MainActivity --es screen library && sleep 10 && adb exec-out screencap -p > screenshots/library.png && for screen in home radio album album_menu artist artist_collapsed now_playing lyrics; do adb shell am start -W -n com.skray9403.iosmusic/.MainActivity --es screen "$screen"; sleep 3; adb exec-out screencap -p > "screenshots/${screen}.png"; done && echo "=== CRASH LOGCAT ===" && adb logcat -d -s AndroidRuntime:E System.err:W'
       - name: Downscale Screenshots for Fast Visual Inspection
         run: |
           python3 -m pip install --quiet pillow
@@ -62,8 +62,8 @@ jobs:
               p = f"screenshots/{name}.png"
               if os.path.exists(p) and os.path.getsize(p) > 0:
                   im = Image.open(p).convert("RGB")
-                  im.thumbnail((360, 800))
-                  im.save(f"screenshots_small/{name}.jpg", quality=85)
+                  im.thumbnail((300, 680))
+                  im.save(f"screenshots_small/{name}.jpg", quality=78)
                   imgs.append((name, im))
           # Build 3x3 contact sheet
           if imgs:
@@ -72,7 +72,7 @@ jobs:
               for idx, (_, im) in enumerate(imgs[:9]):
                   r, c = divmod(idx, 3)
                   sheet.paste(im, (c * w, r * h))
-              sheet.save("screenshots_small/contact_sheet.jpg", quality=85)
+              sheet.save("screenshots_small/contact_sheet.jpg", quality=78)
           PYEOF
       - name: Upload Screenshots Artifact
         uses: actions/upload-artifact@v4
