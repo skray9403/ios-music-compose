@@ -19,7 +19,7 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             MaterialTheme(colorScheme = lightColorScheme()) {
-                AppleMusicRootApp()
+                AppleMusicRootApp(initialScreen = intent?.getStringExtra("screen"))
             }
         }
     }

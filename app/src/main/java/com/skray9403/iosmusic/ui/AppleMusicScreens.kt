@@ -87,8 +87,48 @@ import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.delay
 
 @Composable
-fun AppleMusicRootApp() {
-    val state = remember { AppleMusicState() }
+fun AppleMusicRootApp(initialScreen: String? = null) {
+    val state = remember(initialScreen) {
+        AppleMusicState().apply {
+            when (initialScreen) {
+                "home" -> activeTab = "home"
+                "new" -> activeTab = "new"
+                "radio" -> activeTab = "radio"
+                "search" -> activeTab = "search"
+                "library" -> activeTab = "library"
+                "album" -> {
+                    activeTab = "library"
+                    activeAlbumId = "a1"
+                }
+                "album_menu" -> {
+                    activeTab = "library"
+                    activeAlbumId = "a1"
+                    contextMenuAlbum = AppleMusicCatalog.albums.firstOrNull { it.id == "a1" }
+                }
+                "artist" -> {
+                    activeTab = "library"
+                    activeArtistId = "ar1"
+                }
+                "artist_collapsed" -> {
+                    activeTab = "library"
+                    activeArtistId = "ar3"
+                    bottomChromeCollapsed = true
+                }
+                "now_playing" -> {
+                    nowPlayingExpanded = true
+                    npSubView = NowPlayingSubView.ARTWORK
+                    isPlaying = true
+                }
+                "lyrics" -> {
+                    nowPlayingExpanded = true
+                    npSubView = NowPlayingSubView.LYRICS
+                    showSingSlider = true
+                    isPlaying = true
+                    progressSec = 6.5f
+                }
+            }
+        }
+    }
     val hazeState = remember { HazeState() }
 
     // Silky 20fps playback ticker for word-by-word karaoke lyrics & fluid scrubber
