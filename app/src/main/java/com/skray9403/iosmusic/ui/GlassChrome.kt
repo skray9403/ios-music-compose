@@ -1,6 +1,18 @@
 package com.skray9403.iosmusic.ui
 
 import android.graphics.RuntimeShader
+import android.graphics.BlurMaskFilter
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -268,6 +280,35 @@ fun DriftingColorMeshBackground(
  * iOS 26 Liquid Glass surface:
  * Pipes live Haze GPU backdrop blur through our AGSL SDF optical refraction + chromatic rim shader (API 33+).
  */
+/**
+ * Draws a soft diffused drop shadow strictly OUTSIDE the glass shape (ClipOp.Difference),
+ * preventing Android's default Modifier.shadow() from bleeding dark gray through translucent Liquid Glass.
+ */
+private fun Modifier.outerGlassShadow(
+    shape: Shape,
+    elevation: Dp,
+    shadowColor: Color,
+    offsetY: Dp = 4.dp
+): Modifier = this.drawBehind {
+    val blurPx = elevation.toPx().coerceAtLeast(1f)
+    val dyPx = offsetY.toPx()
+    val outline = shape.createOutline(size, layoutDirection, this)
+    val shapePath = Path().apply { addOutline(outline) }
+    val frameworkPaint = Paint().asFrameworkPaint().apply {
+        isAntiAlias = true
+        color = shadowColor.toArgb()
+        maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
+    }
+    clipPath(shapePath, clipOp = ClipOp.Difference) {
+        drawIntoCanvas { canvas ->
+            canvas.save()
+            canvas.translate(0f, dyPx)
+            canvas.nativeCanvas.drawPath(shapePath.asAndroidPath(), frameworkPaint)
+            canvas.restore()
+        }
+    }
+}
+
 @Composable
 fun LiquidGlassSurface(
     modifier: Modifier = Modifier,
@@ -297,7 +338,7 @@ fun LiquidGlassSurface(
     }
 
     val resolvedTint = tintOverride ?: if (isLightGlass) {
-        Color(0xFFFFFFFF).copy(alpha = 0.22f)
+        Color(0xFFFFFFFF).copy(alpha = 0.34f)
     } else {
         Color(0xFF16161C).copy(alpha = 0.28f)
     }
@@ -335,11 +376,11 @@ fun LiquidGlassSurface(
 
     Box(
         modifier = modifier
-            .shadow(
-                elevation = if (isLightGlass) 12.dp else 16.dp,
+            .outerGlassShadow(
                 shape = shape,
-                ambientColor = Color.Black.copy(alpha = if (isLightGlass) 0.14f else 0.36f),
-                spotColor = Color.Black.copy(alpha = if (isLightGlass) 0.18f else 0.44f)
+                elevation = if (isLightGlass) 14.dp else 18.dp,
+                shadowColor = Color.Black.copy(alpha = if (isLightGlass) 0.14f else 0.34f),
+                offsetY = if (isLightGlass) 5.dp else 7.dp
             )
             .clip(shape),
         propagateMinConstraints = true
@@ -404,7 +445,7 @@ fun GlassCircleButton(
         isLightGlass = isLightGlass,
         blurRadius = 7.dp,
         refractStrength = 22f,
-        tintOverride = if (isLightGlass) Color(0xFFFFFFFF).copy(alpha = 0.34f) else null
+        tintOverride = if (isLightGlass) Color(0xFFFFFFFF).copy(alpha = 0.56f) else null
     ) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Icon(
@@ -859,11 +900,11 @@ private fun MorphingTabCapsule(
                                     )
                                 }
                             }
-                            .shadow(
-                                elevation = if (pillDragging) 10.dp else 4.dp,
+                            .outerGlassShadow(
                                 shape = LayoutTokens.TabLensShape,
-                                ambientColor = Color.Black.copy(alpha = if (isLightGlass) 0.08f else 0.24f),
-                                spotColor = Color.Black.copy(alpha = if (isLightGlass) 0.12f else 0.30f)
+                                elevation = if (pillDragging) 10.dp else 5.dp,
+                                shadowColor = Color.Black.copy(alpha = if (isLightGlass) 0.10f else 0.26f),
+                                offsetY = 2.dp
                             )
                             .clip(LayoutTokens.TabLensShape)
                             .background(
