@@ -1035,7 +1035,7 @@ private fun SearchScreen(state: AppleMusicState, ink: Color, bg: Color) {
                 if (filtered.isEmpty()) {
                     item {
                         Text(
-                            text = "No results for "${state.searchQuery}"",
+                            text = "No results for '${state.searchQuery}'",
                             color = ink.copy(alpha = 0.56f),
                             fontSize = 15.sp,
                             modifier = Modifier.padding(top = 24.dp)
